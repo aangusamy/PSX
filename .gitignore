@@ -1,0 +1,8 @@
+# large or instance-specific files, not part of the source
+PSX.mp4
+*.mp4
+psx-bundle.js
+psx-loader.js
+node_modules/
+.DS_Store
+Thumbs.db

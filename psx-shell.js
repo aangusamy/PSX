@@ -1,0 +1,291 @@
+/* psx-shell.js : the new look around CLASSIC pages. Loads after psx.js, psx-modes.js and psx-themes.js.
+   A classic page is the delivered header plus a content frame (#ptifrmtgtframe). The loader has already hidden the header
+   and placed the frame beside the sidebar (see SHELL_CSS in psx-live.loader.js). This file draws the rest:
+     - sidebar : the tabs of the page in the frame (General, Roles, ...); pages without tabs get Home / Favorites / Recently visited
+     - banner  : breadcrumb from the menu + page title
+     - skin    : a stylesheet added to the frame's document (fonts, fields, buttons, tabs, grids, group boxes). Only its look
+                 changes: no element is moved, removed or renamed, so PeopleSoft's own scripts keep working.
+   Nothing is saved on the server. Switched off per user from the account menu (localStorage 'psx-shell' = 'off'). */
+(function () {
+  function boot() {
+    var A = window.__PSX_API__;
+    if (!window.__PSX_THEMES_READY__ || !A) return setTimeout(boot, 60);
+    if (!A.shell) return;
+    var frame = document.getElementById('ptifrmtgtframe');
+    if (!frame) return;
+    var root = A.root, esc = A.esc, ICON = A.ICON, CFG = window.__PSX_CFG__ || {};
+    function $(id) { return root.getElementById(id); }
+    var app = $('app');
+
+    var st = document.createElement('style');
+    st.textContent = [
+      '.pbn{position:fixed;left:268px;right:16px;top:68px;height:92px;z-index:5;border-radius:16px;padding:0 24px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:7px;overflow:hidden;background:var(--wave-hero) right bottom/72% 100% no-repeat,var(--hero,linear-gradient(90deg,#0C2530,#0A6C7C));box-shadow:0 10px 24px -16px rgba(8,22,66,.7)}',
+      '.pcr{display:flex;align-items:center;gap:6px;font-size:12.500px;color:rgba(255,255,255,.84);white-space:nowrap;overflow:hidden}',
+      '.pcr a,.pcr button{display:inline-flex;align-items:center;color:inherit;font-weight:560}.pcr a:hover,.pcr button:hover{color:#fff;text-decoration:underline}',
+      '.pcr svg{width:11px;height:11px;opacity:.7}.pcr a svg{width:15px;height:15px;opacity:1}.pcr b{color:#fff;font-weight:680}',
+      '.pth{display:flex;align-items:center;gap:14px;min-width:0}',
+      '.pic{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;flex:none}.pic svg{width:22px;height:22px}',
+      '.ptx{min-width:0}.ptx h1{margin:0;font-size:23px;font-weight:770;letter-spacing:-.020em;line-height:1.200;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.ptx p{margin:1px 0 0;font-size:13px;color:rgba(255,255,255,.86);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.pact{margin-left:auto;display:flex;gap:8px;flex:none}',
+      '.pact button{height:34px;padding:0 13px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font-weight:620;font-size:13px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.pact button:hover{background:rgba(255,255,255,.24)}.pact svg{width:16px;height:16px}',
+      '.slab{font-size:11px;font-weight:650;letter-spacing:.070em;text-transform:uppercase;color:rgba(255,255,255,.55);padding:2px 14px 8px;flex:none}',
+      '.app.shell .side .si span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.sback{position:fixed;right:16px;bottom:16px}',
+      '@media (max-width:900px){.pbn{left:12px;right:12px}.pact span{display:none}}'
+    ].join('\n');
+    root.appendChild(st);
+
+    var banner = document.createElement('section'); banner.className = 'pbn'; banner.id = 'pbn';
+    app.insertBefore(banner, $('scrim'));
+
+    /* ---------- where are we: the menu entry of this page ---------- */
+    var HERE = (function () {
+      var norm = function (u) { return String(u).split('?')[0].replace(/^\/psc\//, '/psp/').replace(/\/([^\/]+?)(?:_newwin|_\d+)\//, function (m, s, i) { return i < 6 ? '/' + s + '/' : m; }); };
+      var path = norm(location.pathname), full = location.pathname + location.search, list = A.index(), hit = null, i;
+      for (i = 0; i < list.length; i++) {
+        if (norm(list[i].url) !== path) continue;
+        if (!hit) hit = list[i];
+        if (list[i].url === full) { hit = list[i]; break; }
+      }
+      return hit;
+    })();
+    function headerTitle() { var e = document.getElementById('ptcp_pagetitle_spantext') || document.getElementById('pagetitleheader'); return e ? (e.textContent || '').trim() : ''; }
+    var TITLE = (HERE && HERE.label) || headerTitle() || document.title || 'PeopleSoft';
+
+    /* ---------- the page in the frame ---------- */
+    function frameDoc() { try { return frame.contentDocument; } catch (e) { return null; } } /* content from another server cannot be read: bars only */
+    function readTabs(d) {
+      var out = [];
+      [].forEach.call(d.querySelectorAll('#PSTAB a[id^="ICTAB_"]'), function (a) {
+        var t = (a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t) out.push({ id: a.id, label: t, cur: a.getAttribute('aria-selected') === 'true' });
+      });
+      return out;
+    }
+    function tabIcon(label) {
+      var l = label.toLowerCase();
+      return /general|profile|personal|identity|^id$|name|contact/.test(l) ? ICON.user : /role|team|member|group|permission/.test(l) ? ICON.layers :
+        /workflow|approv|process|run|schedule/.test(l) ? ICON.bolt : /audit|history|log|date|time/.test(l) ? ICON.clock :
+          /link|related|attach/.test(l) ? ICON.swap : /quer|report|list|detail|summary/.test(l) ? ICON.grid : /secur|lock|control|option|setting|prefer/.test(l) ? ICON.check : ICON.page;
+    }
+
+    /* ---------- sidebar ---------- */
+    function renderSide(tabs) {
+      var h = '<button class="snav" data-openmega="1" aria-haspopup="true">' + ICON.layers + '<span>Navigator</span></button>';
+      if (tabs.length) {
+        h += '<div class="slab">On this page</div>' + tabs.map(function (t) {
+          return '<button class="si' + (t.cur ? ' cur' : '') + '" data-ptab="' + esc(t.id) + '" title="' + esc(t.label) + '"' + (t.cur ? ' aria-current="page"' : '') + '>' + tabIcon(t.label) + '<span>' + esc(t.label) + '</span></button>';
+        }).join('') + '<div class="sdiv"></div><a class="si" href="' + esc(A.homepage) + '">' + ICON.home + '<span>Home</span></a>';
+      } else {
+        h += '<a class="si" href="' + esc(A.homepage) + '">' + ICON.home + '<span>Home</span></a><div class="sdiv"></div>' +
+          '<button class="si" data-side="bell">' + ICON.bell + '<span>Notifications</span>' + (A.state.notif > 0 ? '<em>' + (A.state.notif > 99 ? '99+' : A.state.notif) + '</em>' : '') + '</button>' +
+          '<button class="si" data-side="fav">' + ICON.heart + '<span>Favorites</span></button>' +
+          '<button class="si" data-side="rec">' + ICON.clock + '<span>Recently visited</span></button>';
+      }
+      $('side').innerHTML = h;
+    }
+    $('side').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ptab]'); if (!b) return;
+      var d = frameDoc(), a = d && d.getElementById(b.getAttribute('data-ptab'));
+      if (a && a.getAttribute('aria-selected') !== 'true') a.click(); /* the delivered tab does the work, including its "save first?" question */
+    });
+
+    /* ---------- banner ---------- */
+    function renderBanner(sub) {
+      var path = (HERE && HERE.path) || [], cv = ICON.chev, area = -1, i;
+      for (i = 0; i < A.L1.length; i++) if (A.L1[i].label === path[0]) area = i;
+      var crumbs = '<a href="' + esc(A.homepage) + '" title="Home" aria-label="Home">' + ICON.home + '</a>' + path.map(function (p, k) {
+        return cv + (k === 0 && area >= 0 ? '<button data-area="' + area + '">' + esc(p) + '</button>' : '<span>' + esc(p) + '</span>');
+      }).join('') + cv + '<b>' + esc(TITLE) + '</b>';
+      banner.innerHTML = '<nav class="pcr" aria-label="Breadcrumb">' + crumbs + '</nav>' +
+        '<div class="pth"><span class="pic" aria-hidden="true">' + ICON.page + '</span><div class="ptx"><h1>' + esc(TITLE) + '</h1>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>' +
+        '<div class="pact">' + (A.bannerActions || []).filter(function (x) { return !x.when || x.when(); }).map(function (x, i) { return '<button data-pact="x' + i + '" title="' + esc(x.title || x.label) + '">' + (x.icon || ICON.bolt) + '<span>' + esc(x.label) + '</span></button>'; }).join('') +
+        '<button data-pact="win" title="Open this page in a new window">' + ICON.out + '<span>New window</span></button></div></div>';
+    }
+    banner.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pact]'); if (!b) return;
+      var k = b.getAttribute('data-pact'), acts = (A.bannerActions || []).filter(function (x) { return !x.when || x.when(); });
+      if (k !== 'win') { var x = acts[+k.slice(1)]; if (x) x.run(); return; }
+      window.open(location.href.replace(/(\/ps[pc]\/[^\/]+?)(?:_newwin|_\d+)?\//, '$1_newwin/'), '_blank');
+    });
+
+    /* ---------- skin for the page inside the frame ---------- */
+    var cs = getComputedStyle(app);
+    function v(n, d) { return (cs.getPropertyValue(n) || '').trim() || d; }
+    var F = '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif';
+    var H = 'html.psx ', BTN = H + 'input[type="button"],' + H + 'input[type="submit"],' + H + 'input[type="reset"],' + H + 'a.PSPUSHBUTTON:not(:has(input))';
+    var FIELD = H + 'input[type="text"],' + H + 'input[type="password"],' + H + 'input:not([type]),' + H + 'select,' + H + 'textarea';
+    var SKIN = [
+      'html.psx{--a:' + v('--accent', '#1557D6') + ';--ai:' + v('--accent-ink', '#0D3FA8') + ';--as:' + v('--accent-soft', '#E2ECFD') + ';--ink:' + v('--ink', '#0C1830') + ';--ink2:' + v('--ink2', '#2B3A55') + ';--mu:' + v('--muted', '#5D6C86') + ';--ln:' + v('--line', '#D9E2F0') + ';--ln2:' + v('--line2', '#E7EDF7') + ';--soft:' + v('--surface2', '#F6F9FE') + '}',
+      'html.psx,html.psx body{background:transparent!important}',
+      'html.psx-modal,html.psx-modal body{background:#fff!important}',
+      'html.psx body{color:var(--ink)!important}',
+      'html.psx-page body{margin:0!important;padding:0 8px 28px 0!important}',
+      H + 'body,' + H + 'td,' + H + 'th,' + H + 'div,' + H + 'span,' + H + 'label,' + H + 'a,' + H + 'input,' + H + 'select,' + H + 'textarea,' + H + 'h1,' + H + 'h2,' + H + 'h3{font-family:' + F + '!important}',
+      /* the page as one white card */
+      'html.psx-page #win0divPAGECONTAINER{background:#fff;border:1px solid var(--ln);border-radius:14px;padding:16px 18px 14px;margin:0 0 14px;box-shadow:0 1px 2px rgba(16,28,40,.05);overflow-x:auto}',
+      H + '.PSPAGECONTAINER,' + H + '.PSSRCHPAGE,' + H + 'table.PSPAGECONTAINER td{background-color:transparent}',
+      /* labels and text */
+      H + '.PSEDITBOXLABEL,' + H + '.PSDROPDOWNLABEL,' + H + '.PSLONGEDITLABEL,' + H + 'label.PSCHECKBOX,' + H + 'label.PSRADIOBUTTON,' + H + '.PSSRCHDROPDOWNLABEL{font-size:13px!important;font-weight:600!important;color:var(--ink2)!important}',
+      H + '.PSEDITBOX_DISPONLY,' + H + '.PSDISABLED,' + H + '.PSTEXT,' + H + '.PALEVEL0SECONDARY,' + H + '.PSLONGEDITBOX,' + H + '.PSDROPDOWNLIST_DISPONLY{font-size:13px!important;color:var(--ink)!important}',
+      H + '.PALEVEL0SECONDARY{font-weight:600!important}',
+      H + 'a,' + H + '.PSHYPERLINK,' + H + 'a.PSHYPERLINK:link,' + H + 'a.PSHYPERLINK:visited{color:var(--a)!important;font-size:13px}',
+      H + 'a.PSHYPERLINK:hover{color:var(--ai)!important}',
+      /* fields */
+      FIELD + '{border:1px solid #C5D0E2!important;border-radius:7px!important;background:#fff!important;color:var(--ink)!important;font-size:13px!important;padding:2px 8px!important;min-height:26px;box-sizing:border-box!important;box-shadow:none!important;outline:0}',
+      H + 'select{padding:2px 4px!important}',
+      /* PeopleSoft sizes text fields to their content (a date is exactly 10 characters wide): the padding goes outside that
+         width, so nothing is cut off */
+      H + 'input[type="text"],' + H + 'input[type="password"],' + H + 'input:not([type]),' + H + 'textarea{box-sizing:content-box!important;padding:2px 6px!important;min-height:20px}',
+      FIELD.replace(/,/g, ':focus,') + ':focus{border-color:var(--a)!important;box-shadow:0 0 0 3px var(--as)!important}',
+      H + 'input[disabled],' + H + 'select[disabled],' + H + 'textarea[disabled],' + H + 'input[readonly]{background:var(--soft)!important;color:var(--mu)!important}',
+      H + 'input[type="checkbox"],' + H + 'input[type="radio"]{accent-color:var(--a);width:15px;height:15px;vertical-align:-2px}',
+      /* buttons: the delivered <a> wrapper is cleared, the button inside is drawn new */
+      H + 'a.PSPUSHBUTTON:has(input),' + H + 'a.PSPUSHBUTTONTB,' + H + 'a.PSPUSHBUTTONDISABLED,' + H + 'a.PSPUSHBUTTON:has(input) span,' + H + 'a.PSPUSHBUTTONTB span,' + H + 'a.PSPUSHBUTTONDISABLED span{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}',
+      BTN + '{height:30px!important;min-width:0;width:auto!important;padding:0 14px!important;margin:0 3px 0 0!important;border:1px solid #C5D0E2!important;border-radius:8px!important;background:#fff!important;color:var(--ink)!important;font-size:13px!important;font-weight:620!important;line-height:28px!important;cursor:pointer;box-shadow:0 1px 1px rgba(16,28,40,.04)!important;text-decoration:none!important;text-indent:0!important;display:inline-block;box-sizing:border-box!important}',
+      BTN.replace(/,/g, ':hover,') + ':hover{border-color:var(--a)!important;background:var(--as)!important;color:var(--ai)!important}',
+      H + 'a.PSPUSHBUTTON:not(:has(input)) *{background:none!important;border:0!important;color:inherit!important;font:inherit!important}',
+      H + 'input[type="button"][disabled],' + H + 'input[type="submit"][disabled]{opacity:.5;cursor:default;background:var(--soft)!important;border-color:var(--ln)!important;color:var(--mu)!important}',
+      /* the main action of the page */
+      H + 'input[id="#ICSave"],' + H + 'input[id="#ICSearch"],' + H + 'input[id$="_SRCH_BTN"],' + H + 'input.PSPUSHBUTTONTBSEARCH,' + H + 'input[id="#ICOK"]{background:var(--a)!important;border-color:var(--a)!important;color:#fff!important}',
+      H + 'input[id="#ICSave"]:hover,' + H + 'input[id="#ICSearch"]:hover,' + H + 'input[id$="_SRCH_BTN"]:hover,' + H + 'input.PSPUSHBUTTONTBSEARCH:hover,' + H + 'input[id="#ICOK"]:hover{background:var(--ai)!important;border-color:var(--ai)!important;color:#fff!important}',
+      /* page tabs */
+      H + '#win0divPSPANELTABS{margin:0 0 -1px 12px;position:relative}',
+      H + '#PSTAB td{background:none!important;border:0!important;padding:0 2px 0 0!important}',
+      H + '#PSTAB a{float:none!important;display:block;padding:8px 15px!important;border:1px solid transparent!important;border-bottom:0!important;border-radius:10px 10px 0 0!important;background:none!important;color:var(--ink2)!important;font-size:13.500px!important;font-weight:620!important;text-decoration:none!important;cursor:pointer}',
+      H + '#PSTAB a span{background:none!important;border:0!important;padding:0!important;color:inherit!important;font:inherit!important}',
+      H + '#PSTAB a:hover{background:var(--as)!important;color:var(--ai)!important}',
+      H + '#PSTAB td.selectedtab a{background:#fff!important;border-color:var(--ln)!important;color:var(--a)!important;font-weight:720!important;box-shadow:inset 0 3px 0 var(--a)}',
+      H + '#win0divPSPANELTABLINKS{display:none}', /* the same tabs again as text links: they are in the sidebar now */
+      /* toolbar under the page */
+      H + '.PSHEADERTOOLBARFRAME,' + H + '#win0divPSTOOLBAR{background:none!important;border:0!important}',
+      H + '.PSHEADERTOOLBARFRAME{padding-top:12px!important;border-top:1px solid var(--ln2)!important}',
+      /* group boxes */
+      H + '.PSGROUPBOXWBO,' + H + '.PSGROUPBOXNBO{border:1px solid var(--ln)!important;border-radius:10px!important;border-collapse:separate!important;border-spacing:0;background:#fff!important;overflow:hidden}',
+      H + '.PSGROUPBOX{border:0!important;background:transparent!important}',
+      H + '.PSGROUPBOXLABEL,' + H + '.PAGROUPDIVIDER,' + H + '.PAGROUPBOXLABELLEVEL1,' + H + '.PAGROUPBOXLABELLEVEL2,' + H + '.PAGROUPBOXLABELLEVEL3,' + H + 'td.PAGROUPBOXLABEL{background:var(--soft)!important;background-image:none!important;color:var(--ink)!important;font-size:13.500px!important;font-weight:720!important;border:0!important;border-bottom:1px solid var(--ln)!important;padding:7px 12px!important}',
+      H + '.PSLEFTCORNER,' + H + '.PSRIGHTCORNER{background:none!important}',
+      /* grids and scroll areas */
+      H + '[class*="GRIDWBO"],' + H + '[class*="SCROLLAREABODYWBO"],' + H + '.PSSRCHRESULTSWBO{border:1px solid var(--ln)!important;border-radius:10px!important;border-collapse:separate!important;border-spacing:0;background:#fff!important;overflow:hidden}',
+      H + '[class*="GRIDLABEL"],' + H + '[class*="SCROLLAREAHEADER"],' + H + '[class*="GRIDNAVIGATIONBAR"],' + H + '.PSSRCHRESULTSTITLE{background:#fff!important;background-image:none!important;color:var(--ink)!important;font-size:13px!important;font-weight:700!important;border:0!important;border-bottom:1px solid var(--ln)!important}',
+      H + 'a[class*="GRIDLABEL"]{border:0!important;color:var(--a)!important;font-weight:600!important}',
+      H + 'th[class*="GRIDCOLUMNHDR"],' + H + 'td[class*="GRIDCOLUMNHDR"],' + H + '.PSSRCHRESULTSHDR{background:var(--soft)!important;background-image:none!important;color:var(--ink2)!important;font-size:12.500px!important;font-weight:680!important;border:0!important;border-bottom:1px solid var(--ln)!important;padding:7px 8px!important;text-align:left}',
+      H + 'th[class*="GRIDCOLUMNHDR"] *,' + H + '.PSSRCHRESULTSHDR *{color:var(--ink2)!important;font-weight:680!important;font-size:12.500px!important;background:none!important}',
+      H + 'td[class*="GRIDROW"],' + H + 'td[class*="GRIDODDROW"],' + H + 'td[class*="GRIDEVENROW"],' + H + '.PSSRCHRESULTSODDROW,' + H + '.PSSRCHRESULTSEVENROW{background:#fff!important;border:0!important;border-bottom:1px solid var(--ln2)!important;padding-top:4px!important;padding-bottom:4px!important;font-size:13px!important}',
+      H + 'tr[id^="tr"]:hover>td[class*="GRIDROW"]{background:var(--as)!important}',
+      H + 'td[class*="GRIDROW"] input[type="text"],' + H + 'td[class*="GRIDODDROW"] input[type="text"],' + H + 'td[class*="GRIDEVENROW"] input[type="text"]{padding:2px 4px!important;border-radius:6px!important}', /* grid cells are sized to the character: keep the room for the text */
+      H + '.PSGRIDCOUNTER{color:var(--mu)!important;font-size:12px!important}',
+      /* search page */
+      H + '.PSSRCHTITLE,' + H + 'h1.PSSRCHTITLE{color:var(--ink)!important;font-size:18px!important;font-weight:740!important;letter-spacing:-.010em}',
+      H + '.PSSRCHSUBTITLE{color:var(--ink)!important;font-size:14px!important;font-weight:700!important}',
+      H + '.PSSRCHINSTRUCTIONS,' + H + '.PAPAGEINSTRUCTIONS{color:var(--mu)!important;font-size:13px!important}',
+      H + '.PSSRCHPAGEWBO,' + H + '.PTS_CRITERIA_GBWBO{border:1px solid var(--ln)!important;border-radius:10px!important;border-collapse:separate!important;background:var(--soft)!important}',
+      H + 'hr.PSHORIZONTALRULE,' + H + '.PSHORIZONTALRULE{border:0!important;border-top:1px solid var(--ln)!important;height:0!important;background:none!important}',
+      H + '.PAPAGETITLE,' + H + '.PSPAGETITLE{color:var(--ink)!important;font-size:17px!important;font-weight:740!important}',
+      H + '.PSERRORTEXT,' + H + '.PSERROR{color:#C0291C!important}'
+    ].join('\n');
+
+    /* other PSX files (hover cards, ...) are told about every page or pop-up document that gets the skin */
+    var docHooks = [], docs = [];
+    A.bannerActions = A.bannerActions || []; A.refreshBanner = function () { last = null; tick(); };
+    A.frameDoc = frameDoc;
+    A.onDoc = function (f) { docHooks.push(f); docs.forEach(function (x) { if (x.d.defaultView) { try { f(x.d, x.k); } catch (e) { } } }); };
+    function skin(d, kind) {
+      if (!d || !d.head || d.getElementById('psx-skin')) return;
+      var s = d.createElement('style'); s.id = 'psx-skin'; s.textContent = SKIN; d.head.appendChild(s);
+      d.documentElement.classList.add('psx', 'psx-' + kind);
+      docs = docs.filter(function (x) { return x.d.defaultView; }); docs.push({ d: d, k: kind });
+      docHooks.forEach(function (f) { try { f(d, kind); } catch (e) { } });
+      if (d._psxKeys) return; d._psxKeys = true;
+      d.addEventListener('keydown', function (e) { /* keys typed inside the frame never reach the bars: pass Ctrl+K on */
+        if (A.host.style.display === 'none') return;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); window.focus(); $('q').focus(); $('q').select(); }
+      }, true);
+      d.addEventListener('mousedown', function () { A.closeMega(); A.closeQab(); A.closePal(); A.closeWs(); }, true);
+    }
+
+    /* ---------- keep the bars in step with the frame ---------- */
+    /* No steady timer: a change observer on the page in the frame (tabs replaced, current tab changed, title appearing)
+       and one on the outer page (PeopleSoft pop-up windows) call tick(). While a new page is arriving in the frame or in a
+       pop-up, a short fast check (every 50 ms for up to 4 s) puts the skin in before it is seen. A 2 s safety check stays. */
+    var last = null, obsDoc = null, mo = null, pend = null, fastUntil = 0, fastT = null;
+    function schedule() { if (pend) return; pend = setTimeout(function () { pend = null; tick(); }, 60); }
+    function fast() {
+      fastUntil = Date.now() + 4000; if (fastT) return;
+      (function run() { tick(); fastT = Date.now() < fastUntil ? setTimeout(run, 50) : null; })();
+    }
+    function watch(d) {
+      if (!d || d === obsDoc || !d.documentElement) return;
+      obsDoc = d;
+      if (mo) mo.disconnect();
+      if (window.MutationObserver) { mo = new MutationObserver(schedule); mo.observe(d.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected'] }); }
+      try { frame.contentWindow.addEventListener('pagehide', fast); } catch (e) { } /* the page in the frame is about to be replaced */
+    }
+    function tick() {
+      var d = frameDoc(), tabs = [], sub = '';
+      if (d && d.documentElement) {
+        watch(d);
+        skin(d, 'page');
+        if (d.body) {
+          tabs = readTabs(d);
+          var cur = tabs.filter(function (t) { return t.cur; })[0], h = d.querySelector('.PSSRCHTITLE');
+          sub = cur ? cur.label : h ? (h.textContent || '').replace(/\s+/g, ' ').trim() : '';
+          if (sub === TITLE) sub = '';
+        }
+      }
+      [].forEach.call(document.querySelectorAll('#pt_modals iframe,iframe[id^="ptModFrame"]'), function (f) { /* lookups and secondary pages */
+        if (!f._psxL) { f._psxL = true; f.addEventListener('load', fast); }
+        try { skin(f.contentDocument, 'modal'); } catch (e) { }
+      });
+      var sig = JSON.stringify([tabs, sub, A.state.notif]);
+      if (sig === last) return;
+      last = sig; renderSide(tabs); renderBanner(sub);
+    }
+    fast(); /* the page in the frame is usually still arriving now */
+    frame.addEventListener('load', fast);
+    if (window.MutationObserver) new MutationObserver(function (recs) { /* pop-up windows open in the outer page: react only to new frames */
+      for (var i = 0; i < recs.length; i++) for (var k = 0; k < recs[i].addedNodes.length; k++) {
+        var n = recs[i].addedNodes[k];
+        if (n.nodeType === 1 && (n.tagName === 'IFRAME' || (n.querySelector && n.querySelector('iframe')))) return fast();
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    if (A.onData) A.onData(schedule); /* notification count arrived */
+    setInterval(tick, 2000);
+
+    /* page background follows the colour design */
+    var bg = document.createElement('style'); bg.id = 'psx-shell-bg';
+    bg.textContent = 'html,body{background:' + v('--bg', '#F1F5FC') + '!important}body:before,body:after{display:none!important}' +
+      /* PeopleSoft's own message boxes and pop-up window frames are drawn in this outer page, not in the content frame */
+      '#pt_modalMask{background:#0B1638!important}' +
+      '#pt_modals .PSMODALTABLE{border:0!important;border-radius:14px!important;overflow:hidden!important;background:#fff!important;box-shadow:0 24px 60px -16px rgba(8,22,66,.5),0 0 0 1px rgba(8,22,66,.08)!important}' +
+      '#pt_modals .PSMODALHEADER{background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid ' + v('--line2', '#E7EDF7') + '!important}' +
+      '#pt_modals #popupTitleBarLeftImage,#pt_modals #popupTitleBarRightImage{background:none!important}' +
+      '#pt_modals .PSMODALTITLE,#pt_modals .PTPOPUP_TITLE{background:none!important;color:' + v('--ink', '#0C1830') + '!important;font:650 14.5px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}' +
+      '#pt_modals .PSMODALCONTENT{background:#fff!important;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}' +
+      '#pt_modals #alertmsg,#pt_modals .popupText{color:' + v('--ink2', '#2B3A55') + '!important;font:13.5px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important}' +
+      '#pt_modals #okbutton{text-align:right!important;padding:6px 16px 14px!important}#pt_modals #okbutton a{float:none!important;display:inline-block!important}' +
+      '#pt_modals a.PSPUSHBUTTON,#pt_modals a.PSPUSHBUTTON span{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}' +
+      '#pt_modals input[type="button"]{height:32px!important;min-width:76px;padding:0 18px!important;margin:0 4px!important;border:1px solid ' + v('--accent', '#1557D6') + '!important;border-radius:8px!important;background:' + v('--accent', '#1557D6') + '!important;color:#fff!important;font:620 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;cursor:pointer}' +
+      '#pt_modals input[type="button"]:hover{filter:brightness(.92)}' +
+      '#pt_modals input[type="button"][value="Cancel"],#pt_modals input[type="button"][value="No"]{background:#fff!important;color:' + v('--ink', '#0C1830') + '!important;border-color:#C5D0E2!important}';
+    document.head.appendChild(bg);
+
+    /* ---------- delivered header on demand (Add to favorites, My Preferences, NavBar, notifications) ---------- */
+    var back = null;
+    A.shellNative = function (on) {
+      if (CFG.shellStyle) CFG.shellStyle.disabled = !!on;
+      bg.disabled = !!on; A.host.style.display = on ? 'none' : '';
+      if (on && !back) {
+        back = document.createElement('button'); back.type = 'button'; back.id = 'psx-back'; back.textContent = 'New design';
+        back.style.cssText = 'position:fixed;z-index:2147483600;left:16px;bottom:16px;height:36px;padding:0 16px;border:0;border-radius:999px;background:#131920;color:#fff;font:600 13px Segoe UI,Arial,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3)';
+        back.onclick = function () { A.shellNative(false); };
+        document.body.appendChild(back);
+      }
+      if (back) back.style.display = on ? '' : 'none';
+      try { window.dispatchEvent(new Event('resize')); } catch (e) { } /* the delivered page sizes the frame itself again */
+    };
+    window.__PSX_SHELL_READY__ = true;
+  }
+  boot();
+})();

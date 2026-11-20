@@ -1,0 +1,352 @@
+/* ===========================================================================
+   Record  : any WEBLIB_ record   (Derived/Work record; currently WEBLIB_AI_ISCRI)
+   Field   : any field on it      (currently AI_ISCRIPT)
+   Event   : FieldFormula or FieldDefault (currently FieldDefault)
+   The record.field.event must match the "weblib" setting at the top of psx-live.js.
+   Purpose : Gives psx-live.js the navigation menu of the signed-in user.
+
+   IScript_NavStamp  small text; changes when the portal registry or the
+                     user's roles change. The browser calls it on every
+                     homepage load to decide whether its cached menu is current.
+   IScript_NavTree   the whole menu as JSON rows, plus the user's id and name.
+                     Called only when the stamp has changed (or the browser
+                     has no cached menu).
+
+   Security is decided by PeopleTools itself: the Portal Registry API reports
+   each folder and content reference as Authorized or not for the current user.
+   No delivered object is modified.
+
+   URLs (replace site / portal / node / record.field.event with yours):
+   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault.IScript_NavStamp
+   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault.IScript_NavTree
+   =========================================================================== */
+/* problems met while walking the registry; reported at the end of the JSON instead of stopping the menu */
+Local number &gErr;
+Local string &gLastErr;
+
+Function EscJ(&sIn As string) Returns string
+   /* escape a value for a JSON string */
+   Local string &s = &sIn;
+   &s = Substitute(&s, "\", "\\");
+   &s = Substitute(&s, """", "\""");
+   &s = Substitute(&s, Char(13), " ");
+   &s = Substitute(&s, Char(10), " ");
+   &s = Substitute(&s, Char(9), " ");
+   Return &s;
+End-Function;
+
+Function NextItem(&col As ApiObject, &bFirst As boolean, &item As ApiObject) Returns boolean
+   /* Moves to the first / next folder or content reference of a registry collection.
+      First() and Next() can hand back False instead of an object when there is nothing (more) to return,
+      even when Count says otherwise. That is treated as "end of list" instead of failing the whole menu. */
+   try
+      If &bFirst Then
+         &item = &col.First();
+      Else
+         &item = &col.Next();
+      End-If;
+      Return (&item <> Null);
+   catch Exception &exNext
+      Return False;
+   end-try;
+End-Function;
+
+Function PagesOf(&fld As ApiObject, &col As ApiObject, &sParent As string) Returns boolean
+   /* Gets the collection of pages (content references) in a folder.
+      The registry API does not raise an error for a property it does not know: it hands back False.
+      The property is called ContentRefs; ContentReferences is tried as well in case a release names it that way. */
+   try
+      &col = &fld.ContentRefs;
+      Return (&col <> Null);
+   catch Exception &exP1
+   end-try;
+   try
+      &col = &fld.ContentReferences;
+      Return (&col <> Null);
+   catch Exception &exP2
+      &gErr = &gErr + 1;
+      &gLastErr = "pages of " | &sParent | ": " | &exP2.ToString();
+   end-try;
+   Return False;
+End-Function;
+
+Function WalkFolder(&fld As ApiObject, &sParent As string, &nDepth As integer)
+   /* writes one JSON row per authorized, visible folder and content reference:
+      ["F", name, parentName, label]   or   ["C", name, parentName, label, url]  */
+   Local ApiObject &col, &f, &c;
+   Local boolean &bMore;
+   Local string &sName;
+   Local string &q = """";
+   Local string &sep = &q | "," | &q;
+
+   If &nDepth > 25 Then
+      Return;
+   End-If;
+
+   /* sub-folders first, in registry sequence */
+   &bMore = False;
+   try
+      &col = &fld.Folders;
+      &bMore = NextItem(&col, True, &f);
+   catch Exception &exF1
+      &gErr = &gErr + 1;
+      &gLastErr = "folders of " | &sParent | ": " | &exF1.ToString();
+   end-try;
+   While &bMore
+      try
+         If &f.Authorized And
+               &f.IsVisible Then
+            &sName = &f.Name;
+            %Response.Write("[" | &q | "F" | &sep | EscJ(&sName) | &sep | EscJ(&sParent) | &sep | EscJ(&f.Label) | &q | "],");
+            WalkFolder(&f, &sName, &nDepth + 1);
+         End-If;
+      catch Exception &exF2
+         &gErr = &gErr + 1;
+         &gLastErr = "folder in " | &sParent | ": " | &exF2.ToString();
+      end-try;
+      &bMore = NextItem(&col, False, &f);
+   End-While;
+
+   /* then the pages in this folder */
+   &bMore = False;
+   If PagesOf(&fld, &col, &sParent) Then
+      &bMore = NextItem(&col, True, &c);
+   End-If;
+   While &bMore
+      try
+         If &c.Authorized And
+               &c.IsVisible Then
+            %Response.Write("[" | &q | "C" | &sep | EscJ(&c.Name) | &sep | EscJ(&sParent) | &sep | EscJ(&c.Label) | &sep | EscJ(&c.AbsolutePortalURL) | &q | "],");
+         End-If;
+      catch Exception &exC2
+         &gErr = &gErr + 1;
+         &gLastErr = "page in " | &sParent | ": " | &exC2.ToString();
+      end-try;
+      &bMore = NextItem(&col, False, &c);
+   End-While;
+End-Function;
+
+Function IScript_NavStamp()
+   /* PSX2|user|language|registry rows|registry last change|role fingerprint|accessibility
+      The role names themselves are not sent to the browser, only a number that changes when they change.
+      accessibility = "A" when the user has Screen Reader Mode on; the script then leaves the delivered pages alone. */
+   Local string &sRole, &sDttm, &sAcc;
+   Local number &nCount, &nHash, &nRoles;
+   Local integer &i;
+   Local SQL &sql;
+
+   &nHash = 7;
+   &sql = CreateSQL("SELECT ROLENAME FROM PSROLEUSER WHERE ROLEUSER = :1 ORDER BY ROLENAME", %OperatorId);
+   While &sql.Fetch(&sRole)
+      For &i = 1 To Len(&sRole)
+         &nHash = Mod(&nHash * 31 + Code(Substring(&sRole, &i, 1)), 2147483647);
+      End-For;
+      &nHash = Mod(&nHash * 31 + 44, 2147483647);
+      &nRoles = &nRoles + 1;
+   End-While;
+   &sql.Close();
+
+   SQLExec("SELECT COUNT(*), %DateTimeOut(MAX(LASTUPDDTTM)) FROM PSPRSMDEFN WHERE PORTAL_NAME = :1", %Portal, &nCount, &sDttm);
+
+   /* PPTL / ACCESS is the "Accessibility Features" personalization ("A" = Screen Reader Mode On). */
+   &sAcc = GetUserOption("PPTL", "ACCESS");
+
+   %Response.SetContentType("text/plain; charset=UTF-8");
+   %Response.SetHeader("Cache-Control", "no-store");
+   %Response.Write("PSX2|" | %OperatorId | "|" | %Language | "|" | &nCount | "|" | &sDttm | "|" | &nRoles | "-" | &nHash | "|" | &sAcc);
+End-Function;
+
+Function IScript_NavTree()
+   Local ApiObject &portal;
+
+   &gErr = 0;
+   &gLastErr = "";
+   %Response.SetContentType("application/json; charset=UTF-8");
+   %Response.SetHeader("Cache-Control", "no-store");
+   &portal = %Session.GetPortalRegistry();
+   If Not &portal.Open(%Portal) Then
+      %Response.Write("{""v"":2,""error"":""portal registry could not be opened"",""rows"":[]}");
+      Return;
+   End-If;
+
+   /* the user's name is used for the greeting and the avatar initials */
+   %Response.Write("{""v"":2,""user"":{""id"":""" | EscJ(%OperatorId) | """,""name"":""" | EscJ(%UserDescription) | """},""rows"":[");
+   WalkFolder(&portal.RootFolder, "", 0);
+   /* the trailing null keeps the JSON valid after the last comma; the script ignores it.
+      "errors" counts folders/pages that could not be read; "lastError" says why (both normally 0 and empty). */
+   %Response.Write("null],""errors"":" | &gErr | ",""lastError"":""" | EscJ(&gLastErr) | """}");
+   &portal.Close();
+End-Function;
+
+/* ===========================================================================
+   IScript_PersonCard   (PSX hover cards, roadmap item 6)
+   URL: .../s/<record>.<field>.<event>.IScript_PersonCard?id=<EMPLID>
+   Returns a small JSON summary of one person for the hover card:
+     {"ok":true,"id":"...","name":"...","title":"...","dept":"...","location":"...","manager":"...","email":"...","phone":"...","status":"A"}
+   or {"ok":false} when the person does not exist or the user may not see them.
+   Security: the signed-in user always sees themselves; anyone else only when the person is in the user's row-level
+   security, checked against the HCM query security view PS_PERALL_SEC_QRY (OPRID, EMPLID). Verify that view on your
+   release (it is the delivered query security record for person data in HCM 9.2); change SEC_VIEW below if needed.
+   Only the current row (EMPL_RCD 0, latest effective row up to today) is read. Nothing is written.
+   =========================================================================== */
+Function PcVal(&s As string) Returns string
+   Return """" | EscJ(&s) | """";
+End-Function;
+
+Function IScript_PersonCard()
+   Local string &id, &ok, &name, &dept, &setidDept, &jobcode, &setidJob, &loc, &setidLoc, &status, &sup;
+   Local string &deptD, &jobD, &locD, &supName, &email, &phone;
+   Local string &SEC_VIEW = "PS_PERALL_SEC_QRY";
+
+   %Response.SetContentType("application/json; charset=UTF-8");
+   %Response.SetHeader("Cache-Control", "no-store");
+   &id = Upper(LTrim(RTrim(%Request.GetParameter("id"))));
+   If Len(&id) = 0 Or
+         Len(&id) > 11 Then
+      %Response.Write("{""ok"":false}");
+      Return;
+   End-If;
+
+   /* row-level security */
+   If &id = %EmployeeId Then
+      &ok = "Y";
+   Else
+      try
+         SQLExec("SELECT 'Y' FROM " | &SEC_VIEW | " WHERE OPRID = :1 AND EMPLID = :2", %OperatorId, &id, &ok);
+      catch Exception &exSec
+         &ok = "";
+      end-try;
+   End-If;
+   If &ok <> "Y" Then
+      %Response.Write("{""ok"":false}");
+      Return;
+   End-If;
+
+   SQLExec("SELECT N.NAME_DISPLAY FROM PS_NAMES N WHERE N.EMPLID = :1 AND N.NAME_TYPE = 'PRI' AND N.EFFDT = (SELECT MAX(N2.EFFDT) FROM PS_NAMES N2 WHERE N2.EMPLID = N.EMPLID AND N2.NAME_TYPE = N.NAME_TYPE AND N2.EFFDT <= %CurrentDateIn)", &id, &name);
+   SQLExec("SELECT J.DEPTID, J.SETID_DEPT, J.JOBCODE, J.SETID_JOBCODE, J.LOCATION, J.SETID_LOCATION, J.HR_STATUS, J.SUPERVISOR_ID FROM PS_JOB J WHERE J.EMPLID = :1 AND J.EMPL_RCD = 0 AND J.EFFDT = (SELECT MAX(J2.EFFDT) FROM PS_JOB J2 WHERE J2.EMPLID = J.EMPLID AND J2.EMPL_RCD = J.EMPL_RCD AND J2.EFFDT <= %CurrentDateIn) AND J.EFFSEQ = (SELECT MAX(J3.EFFSEQ) FROM PS_JOB J3 WHERE J3.EMPLID = J.EMPLID AND J3.EMPL_RCD = J.EMPL_RCD AND J3.EFFDT = J.EFFDT)", &id, &dept, &setidDept, &jobcode, &setidJob, &loc, &setidLoc, &status, &sup);
+   If All(&dept) Then
+      SQLExec("SELECT D.DESCR FROM PS_DEPT_TBL D WHERE D.SETID = :1 AND D.DEPTID = :2 AND D.EFFDT = (SELECT MAX(D2.EFFDT) FROM PS_DEPT_TBL D2 WHERE D2.SETID = D.SETID AND D2.DEPTID = D.DEPTID AND D2.EFFDT <= %CurrentDateIn)", &setidDept, &dept, &deptD);
+   End-If;
+   If All(&jobcode) Then
+      SQLExec("SELECT C.DESCR FROM PS_JOBCODE_TBL C WHERE C.SETID = :1 AND C.JOBCODE = :2 AND C.EFFDT = (SELECT MAX(C2.EFFDT) FROM PS_JOBCODE_TBL C2 WHERE C2.SETID = C.SETID AND C2.JOBCODE = C.JOBCODE AND C2.EFFDT <= %CurrentDateIn)", &setidJob, &jobcode, &jobD);
+   End-If;
+   If All(&loc) Then
+      SQLExec("SELECT L.DESCR FROM PS_LOCATION_TBL L WHERE L.SETID = :1 AND L.LOCATION = :2 AND L.EFFDT = (SELECT MAX(L2.EFFDT) FROM PS_LOCATION_TBL L2 WHERE L2.SETID = L.SETID AND L2.LOCATION = L.LOCATION AND L2.EFFDT <= %CurrentDateIn)", &setidLoc, &loc, &locD);
+   End-If;
+   If All(&sup) Then
+      SQLExec("SELECT N.NAME_DISPLAY FROM PS_NAMES N WHERE N.EMPLID = :1 AND N.NAME_TYPE = 'PRI' AND N.EFFDT = (SELECT MAX(N2.EFFDT) FROM PS_NAMES N2 WHERE N2.EMPLID = N.EMPLID AND N2.NAME_TYPE = N.NAME_TYPE AND N2.EFFDT <= %CurrentDateIn)", &sup, &supName);
+   End-If;
+   SQLExec("SELECT E.EMAIL_ADDR FROM PS_EMAIL_ADDRESSES E WHERE E.EMPLID = :1 AND E.PREF_EMAIL_FLAG = 'Y'", &id, &email);
+   SQLExec("SELECT P.PHONE FROM PS_PERSONAL_PHONE P WHERE P.EMPLID = :1 AND P.PREF_PHONE_FLAG = 'Y'", &id, &phone);
+
+   If None(&name) And
+         None(&dept) Then
+      %Response.Write("{""ok"":false}");
+      Return;
+   End-If;
+   %Response.Write("{""ok"":true,""id"":" | PcVal(&id) | ",""name"":" | PcVal(&name) | ",""title"":" | PcVal(&jobD) | ",""dept"":" | PcVal(&deptD) | ",""deptid"":" | PcVal(&dept) | ",""location"":" | PcVal(&locD) | ",""manager"":" | PcVal(&supName) | ",""managerId"":" | PcVal(&sup) | ",""email"":" | PcVal(&email) | ",""phone"":" | PcVal(&phone) | ",""status"":" | PcVal(&status) | "}");
+End-Function;
+
+/* ===========================================================================
+   Usage analytics   (PSX roadmap item 16; only with analytics: 'server' in PSX_CONFIG_JS)
+
+   Table: record PSX_USAGE (SQL Table), keys in this order:
+     OPRID      Char 30   delivered field   key   ("-" when analyticsAnonymous is on)
+     ASOFDATE   Date      delivered field   key
+     PSX_KIND   Char 10   new field         key   page | search | search0 | feature
+     PSX_NAME   Char 254  new field         key   page name, search text, feature name
+     PSX_COUNT  Nbr 9     new field
+   Build the record (Create table) in App Designer.
+
+   IScript_PSXLog    POST data=<lines>, each line: date TAB kind TAB name TAB count (date as YYYY-MM-DD).
+                     Adds the counts for the signed-in user. Called by the browser every minute or so and when a
+                     page is left, with counts collected since the last call. Give every user access (the
+                     permission list that has IScript_NavStamp).
+   IScript_PSXStats  ?days=30   totals per day, per kind, the most used pages and features, the searches that
+                     found nothing, and the number of users. Give access only to the people who may see usage
+                     (for example a PSX admin permission list).
+   =========================================================================== */
+Function PsxYmd(&d As date) Returns string
+   Return Year(&d) | "-" | Right("0" | Month(&d), 2) | "-" | Right("0" | Day(&d), 2);
+End-Function;
+
+Function IScript_PSXLog()
+   Local string &data = %Request.GetParameter("data");
+   Local string &who = %OperatorId;
+   Local array of string &lines, &f;
+   Local integer &i, &n;
+   Local string &d, &k, &nm;
+   Local date &dt;
+   If %Request.GetParameter("anon") = "1" Then
+      &who = "-";
+   End-If;
+   &lines = Split(&data, Char(10));
+   For &i = 1 To &lines.Len
+      &f = Split(&lines [&i], Char(9));
+      If &f.Len = 4 Then
+         &d = &f [1];
+         &k = Left(&f [2], 10);
+         &nm = Left(&f [3], 254);
+         If IsNumber(&f [4]) And Len(&d) = 10 And All(&k) And All(&nm) Then
+            &n = Value(&f [4]);
+            If &n > 0 And &n <= 1000 Then
+               &dt = Date3(Value(Substring(&d, 1, 4)), Value(Substring(&d, 6, 2)), Value(Substring(&d, 9, 2)));
+               SQLExec("UPDATE PS_PSX_USAGE SET PSX_COUNT = PSX_COUNT + :1 WHERE OPRID = :2 AND ASOFDATE = %DateIn(:3) AND PSX_KIND = :4 AND PSX_NAME = :5", &n, &who, &dt, &k, &nm);
+               If %SqlRows = 0 Then
+                  SQLExec("INSERT INTO PS_PSX_USAGE (OPRID, ASOFDATE, PSX_KIND, PSX_NAME, PSX_COUNT) VALUES (:1, %DateIn(:2), :3, :4, :5)", &who, &dt, &k, &nm, &n);
+               End-If;
+            End-If;
+         End-If;
+      End-If;
+   End-For;
+   %Response.SetContentType("application/json");
+   %Response.Write("{""ok"":true}");
+End-Function;
+
+Function PsxTop(&kind As string, &from As date) Returns string
+   Local SQL &s = CreateSQL("SELECT PSX_NAME, SUM(PSX_COUNT) FROM PS_PSX_USAGE WHERE PSX_KIND = :1 AND ASOFDATE >= %DateIn(:2) GROUP BY PSX_NAME ORDER BY 2 DESC", &kind, &from);
+   Local string &nm, &out = "";
+   Local integer &n, &c = 0;
+   While &s.Fetch(&nm, &n) And &c < 15
+      &c = &c + 1;
+      If &c > 1 Then
+         &out = &out | ",";
+      End-If;
+      &out = &out | "{""name"":" | PcVal(RTrim(&nm)) | ",""n"":" | &n | "}";
+   End-While;
+   &s.Close();
+   Return "[" | &out | "]";
+End-Function;
+
+Function IScript_PSXStats()
+   Local integer &days = 30, &n, &users;
+   Local string &p = %Request.GetParameter("days"), &k, &per = "", &tot = "";
+   Local date &from, &d;
+   Local SQL &s;
+   If IsNumber(&p) Then
+      &days = Value(&p);
+   End-If;
+   If &days < 1 Or &days > 366 Then
+      &days = 30;
+   End-If;
+   &from = AddToDate(%Date, 0, 0, 1 - &days);
+   &s = CreateSQL("SELECT %DateOut(ASOFDATE), SUM(PSX_COUNT) FROM PS_PSX_USAGE WHERE ASOFDATE >= %DateIn(:1) GROUP BY ASOFDATE ORDER BY 1", &from);
+   While &s.Fetch(&d, &n)
+      If All(&per) Then
+         &per = &per | ",";
+      End-If;
+      &per = &per | "{""d"":""" | PsxYmd(&d) | """,""n"":" | &n | "}";
+   End-While;
+   &s.Close();
+   &s = CreateSQL("SELECT PSX_KIND, SUM(PSX_COUNT) FROM PS_PSX_USAGE WHERE ASOFDATE >= %DateIn(:1) GROUP BY PSX_KIND", &from);
+   While &s.Fetch(&k, &n)
+      If All(&tot) Then
+         &tot = &tot | ",";
+      End-If;
+      &tot = &tot | PcVal(RTrim(&k)) | ":" | &n;
+   End-While;
+   &s.Close();
+   SQLExec("SELECT COUNT(DISTINCT OPRID) FROM PS_PSX_USAGE WHERE ASOFDATE >= %DateIn(:1) AND OPRID <> '-'", &from, &users);
+   %Response.SetContentType("application/json");
+   %Response.Write("{""ok"":true,""days"":" | &days | ",""users"":" | &users | ",""perDay"":[" | &per | "],""totals"":{" | &tot | "},""top"":{""page"":" | PsxTop("page", &from) | ",""search"":" | PsxTop("search", &from) | ",""search0"":" | PsxTop("search0", &from) | ",""feature"":" | PsxTop("feature", &from) | "}}");
+End-Function;
