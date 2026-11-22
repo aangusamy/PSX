@@ -1,6 +1,6 @@
 # 13: Personal workspaces
 
-Status: done (2026-11-20), build `2026.11.20-86ace7` or later. Source: [psx-workspaces.js](../psx-workspaces.js)
+Status: done (2026-11-20), build `2026.11.20-86ace7` or later. Source: [psx-workspaces.js](../../source/psx-workspaces.js)
 
 ## What it does
 

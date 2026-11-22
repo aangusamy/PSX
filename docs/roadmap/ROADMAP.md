@@ -9,7 +9,7 @@ Status: `todo` · `in progress` · `done` · `parked`.
 |---|---|---|---|
 | 1 | Performance pass: no extra requests on classic pages, no polling timer, measured timings | done (to deploy) | [01-performance.md](01-performance.md) |
 | 2 | Separate settings object `PSX_CONFIG_JS`, version stamp, kill switch | done (to deploy) | [02-config-version-killswitch.md](02-config-version-killswitch.md) |
-| 3 | One engine copy: stub in `PTNUI_MENU_JS` loads `PSX_LIVE_JS` ([psx-stub.js](../psx-stub.js)); releases update `PSX_LIVE_JS` only. Event Mapping stays optional | done (to deploy) | |
+| 3 | One engine copy: stub in `PTNUI_MENU_JS` loads `PSX_LIVE_JS` ([psx-stub.js](../../psx-stub.js)); releases update `PSX_LIVE_JS` only. Event Mapping stays optional | done (to deploy) | |
 | 4 | Classic page test sweep (Job Data, Personal Data, Query Manager, Process Monitor, Report Manager) and skin fixes | done (to deploy) | [04-classic-sweep.md](04-classic-sweep.md) |
 
 ## Phase 2: demo features
@@ -32,7 +32,7 @@ Status: `todo` · `in progress` · `done` · `parked`.
 | 13 | Personal workspaces (G): own workspaces, Add pages, drag to order, Pin this page / record | done (to deploy) | [13-personal-workspaces.md](13-personal-workspaces.md) |
 | 14 | Page tours (H): Tour button, start once; Tour builder (pick elements, preview, copy for PSX_CONFIG_JS) | done (to deploy) | [14-page-tours.md](14-page-tours.md) |
 | 15 | Theme builder (J): colours, logo, defaults and features with live preview; copies the whole PSX_CONFIG_JS | done (to deploy) | [15-theme-builder.md](15-theme-builder.md) |
-| 17 | Tips button: what PSX can do, per page, with Try it; dot for a new release (`tips: false` hides it) | done (to deploy) | [psx-tips.js](../psx-tips.js) |
+| 17 | Tips button: what PSX can do, per page, with Try it; dot for a new release (`tips: false` hides it) | done (to deploy) | [psx-tips.js](../../source/psx-tips.js) |
 | 16 | Usage analytics (K): pages, Ctrl+K searches and dead ends, features; local by default, server with PSX_USAGE + 2 iScripts | done (to deploy); server part needs install | [16-usage-analytics.md](16-usage-analytics.md) |
 
 ## Later: more ideas (not ordered)

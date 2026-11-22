@@ -1,6 +1,6 @@
 # 05: Fill from text
 
-Status: done (2026-11-20), build `2026.11.20-af79af` or later. Source: [psx-fill.js](../psx-fill.js)
+Status: done (2026-11-20), build `2026.11.20-af79af` or later. Source: [psx-fill.js](../../source/psx-fill.js)
 
 ## What it does
 

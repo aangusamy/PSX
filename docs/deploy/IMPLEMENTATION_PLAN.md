@@ -71,8 +71,8 @@ Classic pages to check per product:
 
 ## 5. Releases
 
-1. Change the source (`psx.js`, `psx-shell.js`, `psx-modes.js`, `psx-themes.js`, `psx-live.loader.js`).
-2. Run `node build.js`, then the smoke test.
+1. Change the source in `source/` (`psx.js`, `psx-shell.js`, a feature file, `psx-live.loader.js`).
+2. Run `node source/build.js`, then the smoke test.
 3. Run the headless test pass on the dev instance.
 4. Paste the new `psx-live.js` into `PSX_LIVE_JS` only. Classic and Fluid both pick it up.
 5. Clear the cache.

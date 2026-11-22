@@ -2,7 +2,7 @@
 
 Status: done in code (2026-11-20), build `2026.11.20-3c77ce` or later. **Needs one new iScript before it shows on your
 instance.**
-Sources: [psx-hovercard.js](../psx-hovercard.js), `IScript_PersonCard` in [WEBLIB_PSX.peoplecode.txt](../WEBLIB_PSX.peoplecode.txt)
+Sources: [psx-hovercard.js](../../source/psx-hovercard.js), `IScript_PersonCard` in [WEBLIB_PSX.peoplecode.txt](../../WEBLIB_PSX.peoplecode.txt)
 
 ## What it does
 

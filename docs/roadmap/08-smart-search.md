@@ -1,6 +1,6 @@
 # 08: Smart search
 
-Status: done (2026-11-20), build `2026.11.20-a8d926` or later. Source: [psx-smart.js](../psx-smart.js)
+Status: done (2026-11-20), build `2026.11.20-a8d926` or later. Source: [psx-smart.js](../../source/psx-smart.js)
 
 ## What it does
 

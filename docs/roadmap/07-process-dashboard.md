@@ -1,6 +1,6 @@
 # 07: Process dashboard
 
-Status: done (2026-11-20), build `2026.11.20-9369ba` or later. Source: [psx-procmon.js](../psx-procmon.js)
+Status: done (2026-11-20), build `2026.11.20-9369ba` or later. Source: [psx-procmon.js](../../source/psx-procmon.js)
 
 ## What it does
 

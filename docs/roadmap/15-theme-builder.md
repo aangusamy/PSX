@@ -1,7 +1,7 @@
 # 15: Theme builder and settings page
 
-Status: done (2026-11-20), build `2026.11.20-4fd026` or later. Sources: [psx-themebuilder.js](../psx-themebuilder.js),
-custom design in [psx-themes.js](../psx-themes.js)
+Status: done (2026-11-20), build `2026.11.20-4fd026` or later. Sources: [psx-themebuilder.js](../../source/psx-themebuilder.js),
+custom design in [psx-themes.js](../../source/psx-themes.js)
 
 ## What it does
 

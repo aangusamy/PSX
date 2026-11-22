@@ -1,6 +1,6 @@
 # 12: Right-hand panel
 
-Status: done (2026-11-20), build `2026.11.20-c54841` or later. Source: [psx-panel.js](../psx-panel.js)
+Status: done (2026-11-20), build `2026.11.20-c54841` or later. Source: [psx-panel.js](../../source/psx-panel.js)
 
 ## What it does
 

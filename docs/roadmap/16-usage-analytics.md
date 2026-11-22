@@ -1,7 +1,7 @@
 # 16: Usage analytics
 
-Status: done (2026-11-20), build `2026.11.20-42093e` or later. Sources: [psx-usage.js](../psx-usage.js),
-`IScript_PSXLog` / `IScript_PSXStats` in [WEBLIB_PSX.peoplecode.txt](../WEBLIB_PSX.peoplecode.txt)
+Status: done (2026-11-20), build `2026.11.20-42093e` or later. Sources: [psx-usage.js](../../source/psx-usage.js),
+`IScript_PSXLog` / `IScript_PSXStats` in [WEBLIB_PSX.peoplecode.txt](../../WEBLIB_PSX.peoplecode.txt)
 
 ## What is counted (per day)
 

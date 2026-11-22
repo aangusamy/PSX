@@ -1,6 +1,6 @@
 # 14: Page tours and tour builder
 
-Status: done (2026-11-20), build `2026.11.20-7e11eb` or later. Source: [psx-tours.js](../psx-tours.js)
+Status: done (2026-11-20), build `2026.11.20-7e11eb` or later. Source: [psx-tours.js](../../source/psx-tours.js)
 
 ## For users
 

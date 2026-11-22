@@ -4,37 +4,37 @@ A client-side layer that gives PeopleSoft (Fluid homepage and classic pages) a n
 and a set of productivity features, without changing any delivered object except a small stub at the end of
 `PTNUI_MENU_JS`.
 
-## What goes to PeopleSoft
+## What goes to PeopleSoft (this folder)
 
-| File | HTML object | Notes |
+| File | Goes into | Notes |
 |---|---|---|
-| `psx-live.js` | `PSX_LIVE_JS` | The engine. **Generated** by `node build.js`; each release replaces only this object |
-| `psx-config.js` | `PSX_CONFIG_JS` | Site settings (template). Listed before `PSX_LIVE_JS` in Branding System Options |
-| `psx-stub.js` | end of `PTNUI_MENU_JS` | Loads `PSX_LIVE_JS` on the Fluid homepage |
-| `WEBLIB_PSX.peoplecode.txt` | weblib PeopleCode | Menu iScripts; optional person card and usage iScripts |
+| `psx-live.js` | HTML object `PSX_LIVE_JS` | The engine. **Generated**, do not edit; each release replaces only this object |
+| `psx-config.js` | HTML object `PSX_CONFIG_JS` | Site settings (template). Listed before `PSX_LIVE_JS` in Branding System Options |
+| `psx-stub.js` | end of HTML object `PTNUI_MENU_JS` | Loads `PSX_LIVE_JS` on the Fluid homepage |
+| `WEBLIB_PSX.peoplecode.txt` | weblib `WEBLIB_PSX`, field `ISCRIPT1`, FieldFormula | Menu iScripts; optional person card and usage iScripts |
 
-Step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+Step by step: [docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md).
 
-## Sources
+## Other folders
 
-`psx.js` (homepage, Navigator, Ctrl+K), `psx-modes.js`, `psx-themes.js`, `psx-shell.js` (classic pages), and one file
-per feature: `psx-procmon.js`, `psx-hovercard.js`, `psx-fill.js`, `psx-smart.js`, `psx-explain.js`, `psx-timeline.js`,
-`psx-panel.js`, `psx-workspaces.js`, `psx-tours.js`, `psx-themebuilder.js`, `psx-usage.js`, `psx-tips.js`.
-`psx-live.loader.js` is the loader they are placed into.
+- **`source/`**: the code `psx-live.js` is built from. `psx.js` (homepage, Navigator, Ctrl+K), `psx-modes.js`,
+  `psx-themes.js`, `psx-shell.js` (classic pages), one file per feature (`psx-procmon.js`, `psx-hovercard.js`,
+  `psx-fill.js`, `psx-smart.js`, `psx-explain.js`, `psx-timeline.js`, `psx-panel.js`, `psx-workspaces.js`,
+  `psx-tours.js`, `psx-themebuilder.js`, `psx-usage.js`, `psx-tips.js`), and `psx-live.loader.js`, the loader they are
+  placed into.
+- **`docs/deploy/`**: [DEPLOY.md](docs/deploy/DEPLOY.md) (deployment, checks, kill switch, rollback),
+  [IMPLEMENTATION_PLAN.md](docs/deploy/IMPLEMENTATION_PLAN.md), [EVENT_MAPPING.md](docs/deploy/EVENT_MAPPING.md).
+- **`docs/roadmap/`**: [ROADMAP.md](docs/roadmap/ROADMAP.md), features and status, one note per feature.
 
-Build after any change (Node.js):
+## Build
+
+After any change in `source/`, from this folder (Node.js):
 
 ```
-node build.js
+node source/build.js
 ```
 
-This writes `psx-live.js` with a new version stamp (`__PSX_LIVE__.build` in the browser console).
-
-## Documentation
-
-- [roadmap/ROADMAP.md](roadmap/ROADMAP.md): features, status, one note per feature
-- [deploy/DEPLOY.md](deploy/DEPLOY.md): deployment, checks, kill switch, rollback
-- [deploy/IMPLEMENTATION_PLAN.md](deploy/IMPLEMENTATION_PLAN.md), [deploy/EVENT_MAPPING.md](deploy/EVENT_MAPPING.md)
+This writes a new `psx-live.js` here with a new version stamp (`__PSX_LIVE__.build` in the browser console).
 
 ## Kill switch
 

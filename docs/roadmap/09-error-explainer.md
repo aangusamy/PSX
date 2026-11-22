@@ -1,6 +1,6 @@
 # 09: Error explainer
 
-Status: done (2026-11-20), build `2026.11.20-92ac7c` or later. Source: [psx-explain.js](../psx-explain.js)
+Status: done (2026-11-20), build `2026.11.20-92ac7c` or later. Source: [psx-explain.js](../../source/psx-explain.js)
 
 ## What it does
 

@@ -1,6 +1,6 @@
 # 11: Record timeline
 
-Status: done (2026-11-20), build `2026.11.20-03e41d` or later. Source: [psx-timeline.js](../psx-timeline.js)
+Status: done (2026-11-20), build `2026.11.20-03e41d` or later. Source: [psx-timeline.js](../../source/psx-timeline.js)
 
 ## What it does
 
