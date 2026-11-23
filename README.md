@@ -15,6 +15,21 @@ and a set of productivity features, without changing any delivered object except
 
 Step by step: [docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md).
 
+## Sign-in and status pages (`web/`)
+
+Optional. Static pages for the PIA site folder, set in the web profile (Look and Feel tab), in the same designs as the
+homepage. Nothing in PeopleSoft itself changes.
+
+| File | Web profile page |
+|---|---|
+| `web/signon.html` | Signon Page and Signon Error Page |
+| `web/signout.html` | Logout Page |
+| `web/expire.html` | Expire Page |
+| `web/exception.html` | Exception Page |
+| `web/maintenance.html` | none: put in place during planned downtime |
+
+Step by step: [docs/deploy/SIGNON.md](docs/deploy/SIGNON.md).
+
 ## Other folders
 
 - **`source/`**: the code `psx-live.js` is built from. `psx.js` (homepage, Navigator, Ctrl+K), `psx-modes.js`,
@@ -23,6 +38,7 @@ Step by step: [docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md).
   `psx-tours.js`, `psx-themebuilder.js`, `psx-usage.js`, `psx-tips.js`), and `psx-live.loader.js`, the loader they are
   placed into.
 - **`docs/deploy/`**: [DEPLOY.md](docs/deploy/DEPLOY.md) (deployment, checks, kill switch, rollback),
+  [SIGNON.md](docs/deploy/SIGNON.md) (sign-in and status pages),
   [IMPLEMENTATION_PLAN.md](docs/deploy/IMPLEMENTATION_PLAN.md), [EVENT_MAPPING.md](docs/deploy/EVENT_MAPPING.md).
 - **`docs/roadmap/`**: [ROADMAP.md](docs/roadmap/ROADMAP.md), features and status, one note per feature.
 
