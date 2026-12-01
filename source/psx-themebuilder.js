@@ -52,7 +52,7 @@
       var d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { }
       if (d) return d;
       var ct = conf.customTheme || {};
-      var s = { ct: Object.assign({ name: 'Company' }, PRESETS.royal, ct), brand: conf.brand || 'PeopleSoft', product: conf.product == null ? '' : conf.product, productAuto: conf.product == null,
+      var s = { ct: Object.assign({ name: 'Company' }, PRESETS.royal, ct), brand: conf.brand || 'PSX', product: conf.product == null ? '' : conf.product, productAuto: conf.product == null,
         useCustom: conf.theme === 'custom', showSwitchers: conf.showSwitchers !== false, mode: conf.mode || '', f: {} };
       FEATURES.forEach(function (x) { s.f[x[0]] = x[0] === 'rightPanelOpen' ? !!conf[x[0]] : conf[x[0]] !== false; });
       return s;
@@ -61,7 +61,7 @@
     function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify(S)); } catch (e) { } }
     function preview() {
       A.previewTheme(S.ct);
-      var b = $('brand'); if (b) b.innerHTML = esc(S.brand || 'PeopleSoft') + (S.productAuto ? (brandHtml.match(/ <i>.*<\/i>$/) || [''])[0] : S.product ? ' <i>' + esc(S.product) + '</i>' : '');
+      var b = $('brand'); if (b) b.innerHTML = (brandHtml.match(/^<svg class="bmk"[\s\S]*?<\/svg>/) || [''])[0] + esc(S.brand || 'PSX') + (S.productAuto ? (brandHtml.match(/ <i>.*<\/i>$/) || [''])[0] : S.product ? ' <i>' + esc(S.product) + '</i>' : '');
     }
     function render() {
       var ct = S.ct;
@@ -129,7 +129,7 @@
       var o = JSON.parse(JSON.stringify(conf)), ct = {};
       COLOURS.forEach(function (c) { ct[c[0]] = S.ct[c[0]]; });
       ct.name = S.ct.name || 'Company'; if (S.ct.logo) { ct.logo = S.ct.logo; ct.logoWidth = +S.ct.logoWidth || 34; }
-      o.customTheme = ct; o.brand = S.brand || 'PeopleSoft'; o.product = S.productAuto ? null : S.product;
+      o.customTheme = ct; o.brand = S.brand || 'PSX'; o.product = S.productAuto ? null : S.product;
       o.theme = S.useCustom ? 'custom' : (o.theme === 'custom' ? '' : o.theme || ''); o.showSwitchers = !!S.showSwitchers; o.mode = S.mode || '';
       FEATURES.forEach(function (x) { o[x[0]] = !!S.f[x[0]]; });
       var head = '/* PSX settings (PSX_CONFIG_JS), made with the PSX Theme builder on ' + new Date().toISOString().slice(0, 10) + '.\n   Paste over the whole content of the HTML object PSX_CONFIG_JS, save, clear the cache. */\n';

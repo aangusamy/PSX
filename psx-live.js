@@ -4,7 +4,7 @@
    The menu is read live for the signed-in user from the iScript WEBLIB_PSX (see WEBLIB_PSX.peoplecode.txt),
    cached in the browser, and re-read whenever the server stamp changes (new component, role change). */
 (function () {
-  var VERSION = '2026.11.20-0f46f5'; /* written by build.js: build date + short code of the sources */
+  var VERSION = '2026.12.01-bc6ac1'; /* written by build.js: build date + short code of the sources */
   /* Defaults. A site's own settings go in the HTML object PSX_CONFIG_JS (template: psx-config.js), which sets
      window.PSX_CONFIG and is loaded before this file; any setting given there replaces the one here. */
   var CONFIG = {
@@ -12,14 +12,21 @@
     weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
     mode: '',             // fix the navigation style: hover | menubar | tree | columns | crumbs  ('' = user's choice)
     theme: '',            // fix the design: royal | classic | aurora | ocean | sunrise | forest | midnight ('' = user's choice, Royal until they pick)
-    showSwitchers: true,  // false hides the "Design" and "Navigation style" bars
+    showSwitchers: true,  // false fixes the design, navigation style and phone Navigator style for everyone and hides their switches
+    installable: false,   // true after placing web/app/ on the web server (docs/deploy/APP.md): PSX offers to add itself to the home screen
+    appOffline: false,    // true also registers /psx-sw.js (a PSX page instead of the browser's error when opened without a connection)
+    phoneNav: 'grid',     // phone Navigator style: list | grid | search | tree (users can change it unless showSwitchers is false)
     maxAgeHours: 8,       // re-read the menu at least this often (covers permission-list changes)
-    brand: 'PeopleSoft',  // text shown at the top left
+    brand: 'PSX',         // text shown at the top left
     product: null,        // badge next to the brand, e.g. 'HCM' (null = derived from the node name, '' = none)
     productName: '',      // long name shown under the greeting, e.g. 'Human Capital Management'
     navEverywhere: true,  // false = only the homepage is changed; true adds the Navigator + Ctrl+K search on every page, not only the homepage
     classicShell: true,   // with navEverywhere: classic pages get the new top bar, sidebar (page tabs), banner and a restyled page
     shellExclude: [],     // classic pages that keep the delivered look: parts of the address, e.g. ['PROCESSMONITOR', '/q/']
+    fluidLayout: [],      // experimental: classic pages that get a responsive, Fluid-like layout when narrow or on a phone: parts of the
+                          // address, e.g. ['DEPARTMENT_TBL']; true = every classic page that passes the check; [] = off (docs/deploy/FLUID_LAYOUT.md)
+    fluidShell: true,     // with navEverywhere: Fluid pages (not the homepage) get the PSX top bar, a title strip and a restyled page;
+                          // they only load PSX when PSX_LIVE_JS is added to every Fluid page (docs/deploy/FLUID.md). shellExclude applies too
     stampSessionMinutes: 15, // after the menu stamp is confirmed in a browser tab, later pages in that tab skip the check for this long
     tips: true,           // Tips button (light bulb) in the top bar: what PSX can do, with Try it; false hides it
     processCounts: true,  // homepage: the Processes card reads its counts by itself (once the page has settled, at most every 5 minutes); false = only when opened
@@ -39,7 +46,8 @@
     fillFromText: true,   // classic pages: "Fill from text" (paste an email or note, review, then Save yourself)
     fillEndpoint: '',     // optional: your own service that suggests field values from free text (POST JSON); '' = matching by label only
     updateToast: false,   // true = show "The menu has been updated" with a Refresh button when a newer menu was downloaded (otherwise it is used from the next page load)
-    minWidth: 760,        // narrower screens (phones) keep the delivered homepage
+    phone: true,          // phones get the PSX phone design (compact top bar, bottom tabs, full-screen Navigator); false = phones keep the delivered pages
+    minWidth: 760,        // a window narrower than this is shown as a phone (with phone:false it keeps the delivered pages)
     fallbackCrawl: true   // only when the iScript is unreachable: read the whole delivered menu in the background (one request per folder,
                           // once per browser session) so search is complete. Set false in production if that load is not acceptable.
   };
@@ -52,6 +60,8 @@
   if (window.top !== window || window.__PSX_LIVE__) return;
   var M = /^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\/([^\/]+)\/([^\/]+)\//.exec(location.pathname);
   if (!M) return;
+  /* the loading screen the stub (psx-stub.js) puts over the homepage before anything is drawn */
+  function dropCover() { var c = document.getElementById('psx-cover'); if (c && c.parentNode) c.parentNode.removeChild(c); }
   /* Settings: PSX_CONFIG_JS runs before this file on classic pages (Branding System Options lists it first), and its
      settings are kept in the browser. On the homepage this file can start before the stub has fetched PSX_CONFIG_JS
      again, so the kept copy is used there; the stub refreshes it in the background. */
@@ -66,13 +76,24 @@
   var tabSwitch = /[?&]psx=(off|on)\b/i.exec(location.search);
   try { if (tabSwitch) tabSwitch[1].toLowerCase() === 'off' ? sessionStorage.setItem('psx-off', '1') : sessionStorage.removeItem('psx-off'); } catch (e) { }
   var offInTab = false; try { offInTab = sessionStorage.getItem('psx-off') === '1'; } catch (e) { }
-  if (CONFIG.enabled === false || offInTab) { window.__PSX_LIVE__ = { source: CONFIG.enabled === false ? 'disabled (PSX_CONFIG_JS)' : 'disabled (this tab, ?psx=on to undo)', build: VERSION }; return; }
+  if (CONFIG.enabled === false || offInTab) { dropCover(); window.__PSX_LIVE__ = { source: CONFIG.enabled === false ? 'disabled (PSX_CONFIG_JS)' : 'disabled (this tab, ?psx=on to undo)', build: VERSION }; return; }
   var SITE = M[1], BASE = '/psc/' + SITE + '/' + M[2] + '/' + M[3] + '/s/' + CONFIG.weblib + '.';
   var KEY = 'psx-nav:' + SITE + ':' + M[2], FBKEY = 'psx-fb:' + SITE + ':' + M[2];
   var info = window.__PSX_LIVE__ = { source: 'pending', build: VERSION, folders: 0, pages: 0, skipped: 0, ms: 0 };
   var t0 = Date.now();
   if (CONFIG.product == null) CONFIG.product = ({ HRMS: 'HCM', ERP: 'FSCM', CRM: 'CRM', SA: 'CS', EMPL: 'IH' })[M[3]] || '';
-  if ((window.innerWidth || 9999) < CONFIG.minWidth) { info.source = 'small-screen'; return; }
+  /* Phone: a narrow window, or a device whose screen is phone-sized in either direction. Classic pages have no mobile
+     viewport, so a phone lays them out 980 pixels wide and shows them zoomed out: PZ is that zoom, used to draw the phone
+     bar at its normal size above them. phone:false keeps the earlier behaviour (narrow windows keep the delivered pages). */
+  var SMALL = (window.innerWidth || 9999) < CONFIG.minWidth, PHONE = SMALL || Math.min(screen.width || 9999, screen.height || 9999) < 600;
+  if (PHONE && CONFIG.phone === false) { if (SMALL) { dropCover(); info.source = 'small-screen'; return; } PHONE = false; }
+  var PZ = (function () {
+    if (!PHONE) return 1;
+    var land = (screen.orientation && /landscape/.test(screen.orientation.type)) || Math.abs(window.orientation || 0) === 90;
+    var sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    return sw ? Math.max(1, Math.round(window.innerWidth / sw * 100) / 100) : 1;
+  })();
+  info.phone = PHONE;
 
   function get(fn) {
     return fetch(BASE + fn, { credentials: 'include', cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(fn + ' HTTP ' + r.status); return r.text(); });
@@ -86,11 +107,11 @@
   /* no flash: when this is the homepage and a cached menu exists, hide the delivered page before it paints.
      The style is removed as soon as PSX has drawn, or after 5 s whatever happens. */
   var HOME_URL = /PT_LANDINGPAGE/i.test(location.href), pre = null;
-  function unhide() { if (pre) { pre.remove(); pre = null; } }
+  function unhide() { if (pre) { pre.remove(); pre = null; } dropCover(); }
   if (HOME_URL && !wantsNative() && readCache()) {
     pre = document.createElement('style'); pre.id = 'psx-prehide'; pre.textContent = '#PT_WRAPPER{visibility:hidden!important}';
     (document.head || document.documentElement).appendChild(pre);
-    setTimeout(unhide, 5000);
+    setTimeout(function () { if (pre && pre.id === 'psx-prehide') { pre.remove(); pre = null; } }, 5000); /* the stub's loading screen keeps its own time limit */
   }
 
   /* rows: ["F", name, parentName, label]  or  ["C", name, parentName, label, url]; parentName "" = top level */
@@ -168,12 +189,12 @@
   function start(tree, source, user, crawl) {
     info.source = source; info.lite = lite; info.ms = Date.now() - t0;
     window.__PSX_NAV__ = tree;
-    window.__PSX_CFG__ = { lite: lite, shell: lite && shell, shellStyle: shell ? pre : null, shellOff: (function () { try { return localStorage.getItem('psx-shell') === 'off'; } catch (e) { return false; } })(), user: user || {}, build: VERSION, weblib: CONFIG.weblib, hoverCards: CONFIG.hoverCards !== false, smartSearch: CONFIG.smartSearch !== false, errorExplainer: CONFIG.errorExplainer !== false, timeline: CONFIG.timeline !== false, rightPanel: CONFIG.rightPanel !== false, myWorkspaces: CONFIG.myWorkspaces !== false, tours: CONFIG.tours === false ? false : (CONFIG.tours || {}), tourBuilder: CONFIG.tourBuilder !== false, customTheme: CONFIG.customTheme || null, processCounts: CONFIG.processCounts !== false, tips: CONFIG.tips !== false, analytics: CONFIG.analytics === false ? false : (CONFIG.analytics || 'local'), analyticsAnonymous: !!CONFIG.analyticsAnonymous, themeBuilder: CONFIG.themeBuilder !== false, config: CONFIG, rightPanelOpen: !!CONFIG.rightPanelOpen, fillFromText: CONFIG.fillFromText !== false, fillEndpoint: CONFIG.fillEndpoint || '', brand: CONFIG.brand, product: CONFIG.product, productName: CONFIG.productName, cacheKey: KEY, fbKey: FBKEY, crawl: !!crawl };
+    window.__PSX_CFG__ = { lite: lite, shell: lite && shell, fluid: lite && fluid, phone: PHONE, phoneZoom: lite && shell && !fluid ? PZ : 1, shellStyle: shell ? pre : null, shellOff: (function () { try { return localStorage.getItem('psx-shell') === 'off'; } catch (e) { return false; } })(), user: user || {}, build: VERSION, weblib: CONFIG.weblib, hoverCards: CONFIG.hoverCards !== false, smartSearch: CONFIG.smartSearch !== false, errorExplainer: CONFIG.errorExplainer !== false, timeline: CONFIG.timeline !== false, rightPanel: CONFIG.rightPanel !== false, myWorkspaces: CONFIG.myWorkspaces !== false, tours: CONFIG.tours === false ? false : (CONFIG.tours || {}), tourBuilder: CONFIG.tourBuilder !== false, customTheme: CONFIG.customTheme || null, processCounts: CONFIG.processCounts !== false, tips: CONFIG.tips !== false, analytics: CONFIG.analytics === false ? false : (CONFIG.analytics || 'local'), analyticsAnonymous: !!CONFIG.analyticsAnonymous, themeBuilder: CONFIG.themeBuilder !== false, config: CONFIG, rightPanelOpen: !!CONFIG.rightPanelOpen, fillFromText: CONFIG.fillFromText !== false, fillEndpoint: CONFIG.fillEndpoint || '', brand: CONFIG.brand, product: CONFIG.product, productName: CONFIG.productName, cacheKey: KEY, fbKey: FBKEY, crawl: !!crawl };
     try {
       if (CONFIG.mode && (!CONFIG.showSwitchers || !localStorage.getItem('psx-mode'))) localStorage.setItem('psx-mode', CONFIG.mode);
       if (CONFIG.theme && (!CONFIG.showSwitchers || !localStorage.getItem('psx-theme'))) { localStorage.setItem('psx-theme', CONFIG.theme); localStorage.setItem('psx-theme-set', '1'); }
     } catch (e) { }
-    info.shell = lite && shell;
+    info.shell = lite && shell; info.fluid = lite && fluid;
     PSX_START();
     if (!shell) unhide();
     if (!CONFIG.showSwitchers) (function hide() {
@@ -184,13 +205,24 @@
   /* Classic page (content in the delivered frame #ptifrmtgtframe): the delivered header is replaced by the new bars and the
      frame is placed beside the sidebar. This style goes in before the page paints, so nothing jumps; the two pseudo-elements
      stand in for the bars until they are drawn. It is removed again if the new design cannot start. */
-  var SHELL_CSS = 'html,body{overflow:hidden!important;background:#F1F5FC!important}' +
-    '#ptbr_header_container{position:absolute!important;height:0!important;min-height:0!important;border:0!important;background:none!important;overflow:visible!important}' +
-    '#ptbr_header_container>*:not(#ptifrmpopup):not(#ptasjs){display:none!important}' +
-    '#ptifrmtgtframe{position:fixed!important;left:268px!important;top:172px!important;width:calc(100vw - 284px)!important;height:calc(100vh - 172px)!important;border:0!important;background:transparent!important}' +
-    'body:before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:#0B1638;z-index:1}' +
-    'body:after{content:"";position:fixed;left:0;top:56px;bottom:0;width:248px;background:#0C1B46;z-index:1}' +
-    '@media (max-width:900px){#ptifrmtgtframe{left:12px!important;width:calc(100vw - 24px)!important}body:after{display:none}}';
+  /* It goes in from the page head, before the delivered header is drawn (see below), so every rule only applies on the
+     classic page template (<body id="ptifrmtemplate">); :where() keeps the rules as weak as they were without it. The two
+     stand-in bars take the colours of the user's design. */
+  var SB = ':where(body#ptifrmtemplate)', SC = (function () {
+    var t = 'royal'; try { if (localStorage.getItem('psx-theme-set') === '1') t = localStorage.getItem('psx-theme') || t; } catch (e) { }
+    return { royal: ['#0B1638', '#0C1B46', '#F1F5FC'], classic: ['#FFFFFF', '#0C2530', '#F4F5F7'], aurora: ['#34299C', '#231A78', '#F5F4FB'], ocean: ['#0A2A5E', '#08224E', '#F1F5FB'],
+      sunrise: ['#FFFFFF', '#4A180A', '#FBF6F2'], forest: ['#0C3D26', '#0A3320', '#F3F7F3'], midnight: ['#0B101B', '#0B101B', '#0E1320'] }[t] || ['#0B1638', '#0C1B46', '#F1F5FC'];
+  })();
+  var SHELL_CSS = ':where(html:has(>body#ptifrmtemplate)),' + SB + '{overflow:hidden!important;background:' + SC[2] + '!important}' +
+    SB + ' #ptbr_header_container{position:absolute!important;height:0!important;min-height:0!important;border:0!important;background:none!important;overflow:visible!important}' +
+    SB + ' #ptbr_header_container>*:not(#ptifrmpopup):not(#ptasjs){display:none!important}' +
+    (PHONE ? /* phone: only the phone bar (56 px at the phone's own size) above the page, which takes the whole width */
+      SB + ' #ptifrmtgtframe{position:fixed!important;left:0!important;top:' + 56 * PZ + 'px!important;width:100vw!important;height:calc(100vh - ' + 56 * PZ + 'px)!important;border:0!important;background:transparent!important}' +
+      SB + ':before{content:"";position:fixed;left:0;top:0;right:0;height:' + 56 * PZ + 'px;background:' + SC[0] + ';z-index:1}' :
+      SB + ' #ptifrmtgtframe{position:fixed!important;left:268px!important;top:172px!important;width:calc(100vw - 284px)!important;height:calc(100vh - 172px)!important;border:0!important;background:transparent!important}' +
+      SB + ':before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:' + SC[0] + ';z-index:1}' +
+      SB + ':after{content:"";position:fixed;left:0;top:56px;bottom:0;width:248px;background:' + SC[1] + ';z-index:1}' +
+      '@media (max-width:900px){' + SB + ' #ptifrmtgtframe{left:12px!important;width:calc(100vw - 24px)!important}' + SB + ':after{display:none}}');
   function shellWanted() {
     if (HOME_URL || !CONFIG.navEverywhere || !CONFIG.classicShell || wantsNative()) return false;
     try { if (localStorage.getItem('psx-shell') === 'off') return false; } catch (e) { }
@@ -203,16 +235,73 @@
     shellTried = true;
     if (!shellWanted()) return false;
     shell = true;
-    pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS;
-    (document.head || document.documentElement).appendChild(pre);
+    if (!pre) { pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS; (document.head || document.documentElement).appendChild(pre); }
     setTimeout(function () { if (!window.__PSX__) { shell = false; unhide(); } }, 8000); /* never leave a page without its header */
     return true;
   }
+  /* Classic pages load this file in the page head, well before the delivered header and the content frame arrive: the
+     shell style goes in now, so the delivered header is never drawn. It only acts on the classic page template; on any
+     other page it does nothing and is taken away again (unhide) once the loader knows what page this is. */
+  var FLUID_URL = !HOME_URL && /^\/psc\/[^\/]+\/[^\/]+\/[^\/]+\/c\//.test(location.pathname); /* Fluid pages are served from /psc/ */
+  if (!FLUID_URL && shellWanted()) { pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS; (document.head || document.documentElement).appendChild(pre); }
+  /* Fluid page (not the homepage): PeopleSoft's page is one document (#PT_WRAPPER), with its header (#PT_HEADER) at the
+     top. The page moves down by the height of the PSX top bar (the body gets that much padding, and Fluid sizes itself to
+     the body), PeopleSoft's header becomes a white title strip (Back, page title, Actions menu), and the buttons the PSX
+     top bar already has (Recently visited, Favorites, Home, Notifications, NavBar, search) are hidden in it. The header
+     stays below the PSX menus (z-index 199 against 200); PeopleSoft's own pop-up mask (210) stays above both. Nothing is
+     moved in the document or removed. The rules only match Fluid pages (#PT_WRAPPER, #PT_HEADER) and are never added on
+     the homepage; they go in from the page head, so the delivered header is never seen. */
+  var FH = 'html:has(#PT_WRAPPER)', HB = '#PT_HEADER ';
+  var FLUID_CSS = FH + ',' + FH + ' body{background:' + SC[2] + '!important}' +
+    FH + ' body{box-sizing:border-box!important;padding-top:56px!important}' +
+    FH + ' body:before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:' + SC[0] + ';z-index:1}' +
+    FH + ' form.PSForm{background:transparent!important}' +
+    '#PT_HEADER.ps_header{z-index:199!important;background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid rgba(12,24,48,.1)!important;box-shadow:0 1px 2px rgba(12,24,48,.04)!important}' +
+    HB + '*{background-image:none}' + HB + '.ps_pagetitle_cont:before,' + HB + '.ps_pagetitle_cont:after{display:none!important}' + /* the theme's picture strip */
+    HB + '.ps_header_bar,' + HB + '.ps_header_bar_cont,' + HB + '.ps_pagetitle_cont,' + HB + '.ps_header_panel{background-color:transparent!important;border:0!important}' +
+    '#win0hdrdivHDR_MRU_BTN,#win0hdrdivHDR_FAV_BTN,#win0hdrdivPT_HOME,#win0hdrdivPT_NOTIFY,#win0hdrdivPT_NAVBAR,#win0hdrdivPT_HDR_SEARCH_CONT{display:none!important}' +
+    /* one strip: the row of buttons lies over the title row; Back on the left, Actions on the right */
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1){position:relative!important}' +
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1) #win0hdrdivHEADER_BAR_CONT{position:absolute!important;left:0;right:0;top:0;height:56px!important;z-index:2;pointer-events:none;display:flex!important;align-items:center}' +
+    HB + '#win0hdrdivHEADER_BAR_CONT>*{pointer-events:auto}' +
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1) #win0hdrdivPT_TITLE_CONT{visibility:hidden!important;pointer-events:none}' +
+    HB + '#win0hdrdivPT_TITLE_CONT1{display:flex!important;align-items:center!important;height:56px!important;min-height:56px!important;padding:0 64px 0 var(--psx-fl-left,64px)!important;box-sizing:border-box!important}' +
+    HB + '#win0hdrdivPT_TITLE_CONT1 h1.ps_pagetitle{margin:0!important;color:#0C1830!important;font:740 19px/1.2 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif!important;letter-spacing:-.01em}' +
+    HB + '.ps_header_button img.ps-img{filter:brightness(0);opacity:.7}' +
+    HB + '.ps_header_button a.ps-button{border-radius:9px!important;background:transparent!important;border:0!important}' + HB + '.ps_header_button a.ps-button:hover{background:rgba(12,24,48,.07)!important}' +
+    HB + '.psc_toolaction-back a.ps-button .ps-text{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}'; /* Back as an icon: its label stays for screen readers */
+  /* Phone: no second bar. PeopleSoft's own header (Back, title, Actions) becomes the PSX bar, in the design's top-bar
+     colour; the PSX button (psx-phone.js) sits at its right end, after the Actions menu. */
+  var TOPDARK = SC[0].toUpperCase() !== '#FFFFFF';
+  if (PHONE) FLUID_CSS = FH + ',' + FH + ' body{background:' + SC[2] + '!important}' + FH + ' form.PSForm{background:transparent!important}' +
+    '#PT_HEADER.ps_header{z-index:199!important;background:' + SC[0] + '!important;background-image:none!important;border:0!important;box-shadow:0 1px 0 rgba(12,24,48,.12)!important}' +
+    HB + '*{background-image:none}' + HB + '.ps_pagetitle_cont:before,' + HB + '.ps_pagetitle_cont:after{display:none!important}' +
+    HB + '.ps_header_bar,' + HB + '.ps_header_bar_cont,' + HB + '.ps_pagetitle_cont,' + HB + '.ps_header_panel{background-color:transparent!important;border:0!important}' +
+    '#win0hdrdivHDR_MRU_BTN,#win0hdrdivHDR_FAV_BTN,#win0hdrdivPT_HOME,#win0hdrdivPT_NOTIFY,#win0hdrdivPT_NAVBAR,#win0hdrdivPT_HDR_SEARCH_CONT{display:none!important}' +
+    HB + '#win0hdrdivHEADER_BAR_CONT{min-height:52px!important;align-items:center}' +
+    HB + '#win0hdrdivPT_ACTION_CONT{padding-right:46px!important;box-sizing:border-box!important}' +
+    HB + 'h1.ps_pagetitle,' + HB + '.ps_pagetitle,' + HB + '.ps_pagetitle span{color:' + (TOPDARK ? '#fff' : '#0C1830') + '!important;font:650 17px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif!important;letter-spacing:-.01em}' +
+    HB + '.ps_header_button img.ps-img{filter:brightness(0)' + (TOPDARK ? ' invert(1)' : '') + ';opacity:' + (TOPDARK ? '.92' : '.72') + '}' +
+    HB + '.ps_header_button a.ps-button{border-radius:10px!important;background:transparent!important;border:0!important}' +
+    HB + '.psc_toolaction-back a.ps-button .ps-text{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}' +
+    HB + '.ps_header_divider,' + HB + '.ps_toolaction-back:after{border-color:' + (TOPDARK ? 'rgba(255,255,255,.25)' : 'rgba(12,24,48,.15)') + '!important}';
+  function fluidWanted() { return CONFIG.fluidShell !== false && shellWanted(); }
+  var fluid = false;
+  function fluidCheck() { /* a Fluid page shows itself by its frame and header */
+    if (shellTried || !document.getElementById('PT_WRAPPER') || !document.getElementById('PT_HEADER')) return false;
+    shellTried = true;
+    if (!fluidWanted()) return false;
+    shell = fluid = true;
+    if (!pre) { pre = document.createElement('style'); pre.id = 'psx-fluid-css'; pre.textContent = FLUID_CSS; (document.head || document.documentElement).appendChild(pre); }
+    setTimeout(function () { if (!window.__PSX__) { shell = fluid = false; unhide(); } }, 8000); /* never leave a page without its header */
+    return true;
+  }
+  if (FLUID_URL && fluidWanted()) { pre = document.createElement('style'); pre.id = 'psx-fluid-css'; pre.textContent = FLUID_CSS; (document.head || document.documentElement).appendChild(pre); }
   function whenHome() { // the Fluid homepage is replaced; other pages are left alone (or get the overlay Navigator when navEverywhere is on)
     return new Promise(function (res) {
       var n = 0, limit = HOME_URL ? 60 : 10; (function poll() {
         if (document.querySelector('[id^="win0divPTNUI_LP_PAGE_row"]')) return res(true);
-        if (!HOME_URL && shellCheck()) return res(false);
+        if (!HOME_URL && (shellCheck() || fluidCheck())) return res(false);
         if (++n > limit && document.body && (HOME_URL || document.readyState !== 'loading')) return res(false); /* a classic page's content frame can arrive late: wait until the page has fully arrived */
         setTimeout(poll, shellTried || HOME_URL ? 100 : 30);
       })();
@@ -314,6 +403,11 @@
   var LITE = !!CFG.lite, USER = CFG.user || {};
   /* shell = a classic page (content in the delivered frame): top bar, sidebar and banner are drawn around the frame (see psx-shell.js) */
   var SHELL = LITE && !!CFG.shell, OVERLAY = LITE && !SHELL;
+  /* fluid = a Fluid page other than the homepage: the same top bar, without the sidebar (Fluid pages have their own side
+     panels); PeopleSoft's header stays below it as the page's title strip (see psx-fluid.js) */
+  var FLUID = SHELL && !!CFG.fluid;
+  /* phone = a phone-sized screen: compact top bar, bottom tabs and a full-screen Navigator (see psx-phone.js) */
+  var PHONE = !!CFG.phone;
   var LOCALE = document.documentElement.lang || undefined;
   var ORIGIN = location.origin;
   var PSM = /^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\/([^\/]+)\/([^\/]+)\//.exec(location.pathname) || [0, 'ps', 'EMPLOYEE', 'HRMS'];
@@ -539,6 +633,9 @@
     '.navbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 10px;border-radius:9px;font-weight:600;color:var(--ink2);border:1px solid var(--line)}',
     '.navbtn:hover,.navbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}',
     '.brand{display:flex;align-items:baseline;gap:8px;font-weight:760;font-size:18px;letter-spacing:-.015em;margin-right:6px;white-space:nowrap}',
+    /* the P mark (same as the sign-in page): accent tile on a light top bar; white tile on a coloured one (psx-themes.js) */
+    '.bmk{width:30px;height:30px;flex:none;align-self:center;margin-right:2px;filter:drop-shadow(0 3px 8px rgba(12,24,48,.18))}',
+    '.bmk rect{fill:var(--accent)}.bmk path{fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}.bmk circle{fill:#fff}',
     '.brand i{font-style:normal;font-size:11px;font-weight:650;letter-spacing:.060em;color:var(--accent-ink);background:var(--accent-soft);padding:2px 7px;border-radius:999px;transform:translateY(-1px)}',
     '.search{position:relative;flex:1;max-width:620px;margin:0 auto}',
     '.search svg{position:absolute;left:12px;top:10px;color:var(--muted)}',
@@ -571,6 +668,7 @@
     '.app.shell .home{display:none}',
     '.app.shell .top{position:fixed;left:0;right:0;top:0}',
     '.app.shell .top,.app.shell .side,.app.shell .pbn,.app.shell .pop,.app.shell .scrim.on{pointer-events:auto}',
+    '.app.fluid .side{display:none!important}.app.fluid .navbtn{display:inline-flex!important}',
     '.hit{pointer-events:auto}', /* panels added by other PSX files (right-hand panel, tour card and builder, theme builder) take clicks too */
     '.ws{display:flex;gap:2px;padding:0 14px;height:40px;align-items:stretch;border-top:1px solid var(--line2);overflow:hidden}',
     '.wt{display:inline-flex;align-items:center;gap:6px;padding:0 12px;color:var(--ink2);font-weight:620;white-space:nowrap;position:relative;border-radius:8px 8px 0 0}',
@@ -657,6 +755,9 @@
     /* ---- sidebar layout ---- */
     '.ws{display:none}.app.m-tree .ws{display:flex}',
     '.navbtn{padding:0;width:38px;justify-content:center}.navbtn span{display:none}',
+    /* the sidebar has its own Navigator button: the top-bar one only where there is no sidebar (Side tree style on the
+       homepage, narrow screens) */
+    '.app:not(.m-tree) .navbtn,.app.shell .navbtn{display:none}',
     '.home{max-width:none;padding:22px 26px 60px}',
     '.app:not(.lite):not(.m-tree) .home{margin-left:248px}',
     '.side{position:fixed;left:0;top:56px;bottom:0;width:248px;z-index:25;display:flex;flex-direction:column;gap:2px;padding:16px 10px 20px;overflow-y:auto;overflow-x:hidden;background:var(--wave-side) left bottom/100% 380px no-repeat,var(--side,linear-gradient(180deg,#0C2530,#0A4753));color:rgba(255,255,255,.86)}',
@@ -693,7 +794,7 @@
     '.li .cv{width:14px;height:14px}',
     '@media (max-width:1280px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media (max-width:1140px){.home{grid-template-columns:1fr}}',
-    '@media (max-width:900px){.side{display:none}.app:not(.lite):not(.m-tree) .home{margin-left:0}.ws{display:flex}.brand i,.hws{display:none}}'
+    '@media (max-width:900px){.side{display:none}.app:not(.lite):not(.m-tree) .home{margin-left:0}.ws{display:flex}.brand i,.hws{display:none}.app:not(.lite) .navbtn{display:inline-flex}}'
   ].join('\n');
 
   var HOMEPAGE = ORIGIN + '/psc/' + PSITE + '/' + PSM[2] + '/' + PSM[3] + '/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL';
@@ -702,13 +803,13 @@
     var w = uname.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
     return (w.length > 1 ? w[0].charAt(0) + w[w.length - 1].charAt(0) : (w[0] || '').slice(0, 2)).toUpperCase();
   })();
-  var BRAND = CFG.brand == null ? 'PeopleSoft' : CFG.brand, PRODUCT = CFG.product || '', PRODUCT_NAME = CFG.productName || '';
+  var BRAND = CFG.brand == null ? 'PSX' : CFG.brand, PRODUCT = CFG.product || '', PRODUCT_NAME = CFG.productName || '';
   root.innerHTML = '<style>' + CSS + '</style>' +
-    '<div class="app' + (SHELL ? ' shell' : LITE ? ' lite' : '') + '" id="app">' +
+    '<div class="app' + (SHELL ? ' shell' : LITE ? ' lite' : '') + (FLUID ? ' fluid' : '') + (PHONE ? ' phone' : '') + '" id="app">' +
     '<header class="top">' +
     '<div class="bar">' +
     '<button class="navbtn" id="navbtn" aria-haspopup="true" aria-expanded="false" aria-label="Navigator" title="Navigator">' + ICON.menu + '<span>Navigator</span></button>' +
-    '<a class="brand" href="' + (SHELL ? esc(HOMEPAGE) : '#') + '" id="brand">' + esc(BRAND) + (PRODUCT ? ' <i>' + esc(PRODUCT) + '</i>' : '') + '</a>' +
+    '<a class="brand" href="' + (SHELL ? esc(HOMEPAGE) : '#') + '" id="brand"><svg class="bmk" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6"/><circle cx="27.5" cy="28" r="2.6"/></svg>' + esc(BRAND) + (PRODUCT ? ' <i>' + esc(PRODUCT) + '</i>' : '') + '</a>' +
     '<div class="search">' + ICON.search + '<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search pages, tasks and workspaces" aria-label="Search"><span class="kbd">Ctrl K</span></div>' +
     '<div class="acts">' +
     '<button class="ib" id="bRec" title="Recently visited" aria-label="Recently visited">' + ICON.clock + '</button>' +
@@ -921,6 +1022,7 @@
       (SHELL ? '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered header</b><i>Add to favorites, preferences, NavBar</i></div></button>' +
         '<button class="pr" data-act="shelloff"><span class="pi">' + ICON.page + '</span><div><b>Switch off the new page design</b><i>Classic pages go back to the delivered look</i></div></button>'
         : '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered homepage</b><i>Personalize, preferences and live tiles</i></div></button>') +
+      (HOOKS.userExtra ? HOOKS.userExtra() || '' : '') +
       '<a class="pr" data-act="signout" href="' + esc(ORIGIN + LOGOUT) + '"><span class="pi">' + ICON.out + '</span><div><b>Sign out</b></div></a>' +
       (CFG.build ? '<div class="ver">PSX ' + esc(CFG.build) + '</div>' : '');
     else {
@@ -960,7 +1062,9 @@
     var rec = state.recents, fav = state.favs, n = state.notif;
     var cv = ICON.chev.replace('<svg', '<svg class="cv"');
     var html = '<div class="hero"><span class="hav" aria-hidden="true">' + (esc(uid) || ICON.user) + '</span><div><h1>' + greeting() + (uname ? ', ' + esc(uname) : '') + '</h1><p>' + (w.label ? esc(w.label) + '  •  ' : '') + esc(today) + '</p></div>' +
-      (WS.length > 1 ? '<label class="hws">Workspace<select id="wsSel">' + WS.map(function (x, i) { return '<option value="' + i + '"' + (i === state.ws ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+      (WS.length > 1 && !PHONE ? '<label class="hws">Workspace<select id="wsSel">' + WS.map(function (x, i) { return '<option value="' + i + '"' + (i === state.ws ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+    if (PHONE && WS.length > 1) html += '<div class="wchips" role="tablist" aria-label="Workspaces">' + WS.map(function (x, i) { return '<button class="wchip' + (i === state.ws ? ' on' : '') + '" role="tab" aria-selected="' + (i === state.ws) + '" data-pick="' + i + '">' + esc(x.label) + '</button>'; }).join('') + '</div>'; /* phone: the workspaces as a row of chips */
+    if (HOOKS.homeBanner) try { html += HOOKS.homeBanner() || ''; } catch (e) { } /* e.g. "Get PSX on your home screen" (psx-install.js) */
     html += '<div>';
     /* summary cards: only numbers this script really has */
     function kpi(attr, icon, label, value, note) { return '<button class="kpi" ' + attr + '><span class="ki">' + icon + '</span><div><span>' + label + '</span><b>' + value + '</b><i>' + note + '</i></div>' + ICON.chev + '</button>'; }
@@ -1182,7 +1286,7 @@
   }
   try { if (!LITE && sessionStorage.getItem('psx-native') === '1') showNative(true); } catch (e) { }
   window.__PSX_READY__ = true;
-  window.__PSX_API__ = { commands: COMMANDS, cards: CARDS, resolvers: RESOLVERS, hooks: HOOKS, ws: WS, pickWs: pickWs, pal: pal, renderTabs: renderTabs, renderSide: renderSide, launchTile: launchTile, go: go, renderHome: renderHome, overlay: overlay, lite: LITE, shell: SHELL, host: host, homepage: HOMEPAGE, showNative: showNative, onData: function (f) { dataListeners.push(f); }, ensureLoaded: function (n) { return ensureLoaded(n).then(function () { buildIndex(); return n; }); }, openMega: openMega, closeMega: closeMega, closeWs: closeWs, closePal: closePal, closeQab: closeQab, state: state, mega: mega, root: root, NAV: NAV, L1: L1, L1LINKS: L1LINKS, esc: esc, ICON: ICON, ORIGIN: ORIGIN, fmt: fmt, stats: stats, search: search, mark: mark, pathText: pathText, index: function () { return INDEX; } };
+  window.__PSX_API__ = { commands: COMMANDS, cards: CARDS, resolvers: RESOLVERS, hooks: HOOKS, ws: WS, pickWs: pickWs, pal: pal, renderTabs: renderTabs, renderSide: renderSide, launchTile: launchTile, go: go, renderHome: renderHome, overlay: overlay, lite: LITE, shell: SHELL && !FLUID, fluid: FLUID, host: host, homepage: HOMEPAGE, showNative: showNative, onData: function (f) { dataListeners.push(f); }, ensureLoaded: function (n) { return ensureLoaded(n).then(function () { buildIndex(); return n; }); }, openMega: openMega, closeMega: closeMega, openQab: openQab, loadData: loadData, phone: PHONE, logout: LOGOUT, signOut: signOut, closeWs: closeWs, closePal: closePal, closeQab: closeQab, state: state, mega: mega, root: root, NAV: NAV, L1: L1, L1LINKS: L1LINKS, esc: esc, ICON: ICON, ORIGIN: ORIGIN, fmt: fmt, stats: stats, search: search, mark: mark, pathText: pathText, index: function () { return INDEX; } };
 })();
 
 /* PSX navigation styles — adds four alternatives to the hover Navigator, with a switcher:
@@ -1439,7 +1543,7 @@
         ';--c1:' + a + ';--c2:#E0457B;--c3:#0E9F8E;--c4:#F08A24;--c5:#7C4DDB;--c6:#2E9E4F}' +
         '.app.th-custom .si.cur{background:rgba(255,255,255,.16);box-shadow:inset 3px 0 0 ' + mix(a, '#ffffff', .45) + '}.app.th-custom .swi.on{background:' + a + '}' +
         '.app.th-custom .search input{background:#fff;border-color:#fff;color:var(--ink)}.app.th-custom .search input::placeholder{color:var(--muted)}.app.th-custom .search svg{color:var(--muted)}';
-      if (ct.logo) c += '.app.th-custom .brand:before{content:"";display:inline-block;vertical-align:middle;width:' + (+ct.logoWidth || 34) + 'px;height:30px;margin-right:9px;background:url("' + cssUrl(ct.logo) + '") left center/contain no-repeat}';
+      if (ct.logo) c += '.app.th-custom .bmk{display:none}.app.th-custom .brand:before{content:"";display:inline-block;vertical-align:middle;width:' + (+ct.logoWidth || 34) + 'px;height:30px;margin-right:9px;background:url("' + cssUrl(ct.logo) + '") left center/contain no-repeat}';
       return c;
     }
     var CT = (window.__PSX_CFG__ || {}).customTheme, ctStyle = document.createElement('style');
@@ -1501,6 +1605,7 @@
       /* coloured top bar */
       T + '.top{background:var(--top);border-bottom:0;backdrop-filter:none}',
       T + '.brand{color:#fff}' + T + '.brand i{background:rgba(255,255,255,.2);color:#fff}',
+      T + '.bmk rect{fill:#fff}' + T + '.bmk path{stroke:var(--accent)}' + T + '.bmk circle{fill:var(--accent)}' + T + '.bmk{filter:drop-shadow(0 4px 10px rgba(0,0,0,.28))}',
       T + '.navbtn{color:#fff;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.1)}' + T + '.navbtn:hover,' + T + '.navbtn.on{background:#fff;border-color:#fff;color:#1B1730}',
       T + '.search input{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22);color:#fff}' + T + '.search input::placeholder{color:rgba(255,255,255,.78)}',
       T + '.search svg{color:rgba(255,255,255,.85)}' + T + '.search .kbd{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}',
@@ -1751,7 +1856,18 @@
       H + '.PSSRCHPAGEWBO,' + H + '.PTS_CRITERIA_GBWBO{border:1px solid var(--ln)!important;border-radius:10px!important;border-collapse:separate!important;background:var(--soft)!important}',
       H + 'hr.PSHORIZONTALRULE,' + H + '.PSHORIZONTALRULE{border:0!important;border-top:1px solid var(--ln)!important;height:0!important;background:none!important}',
       H + '.PAPAGETITLE,' + H + '.PSPAGETITLE{color:var(--ink)!important;font-size:17px!important;font-weight:740!important}',
-      H + '.PSERRORTEXT,' + H + '.PSERROR{color:#C0291C!important}'
+      H + '.PSERRORTEXT,' + H + '.PSERROR{color:#C0291C!important}',
+      /* PeopleSoft's "Saved" box (top right after a save): the old pop-box images make way for a pill; it turns green with a
+         check once the text says Saved (class set in skin()). PeopleSoft still decides when it shows and where. */
+      H + '#SAVED_win0{right:10px!important;z-index:1000}',
+      H + '#SAVED_win0 table{border-collapse:separate!important;border-spacing:0;background:#fff!important;border:1px solid var(--ln)!important;border-radius:999px!important;box-shadow:0 12px 28px -12px rgba(8,22,66,.4),0 1px 3px rgba(8,22,66,.08)}',
+      H + '#SAVED_win0 td{background:none!important;background-image:none!important;padding:0!important;height:auto!important}',
+      H + '#SAVED_win0 tr>td:not(#saveWait_win0):not(:has(#ptStatusText_win0)){display:none!important}', /* pop-box edges and the spacer cell */
+      H + '#saveWait_win0{width:auto!important;padding:0 0 0 12px!important}' + H + '#saveWait_win0 img{width:18px!important;height:18px!important;vertical-align:middle}',
+      H + '#ptStatusText_win0{display:inline-flex!important;align-items:center;gap:8px;padding:8px 16px 8px 12px!important;font-size:13.5px!important;font-weight:650!important;color:var(--ink)!important;background:none!important;white-space:nowrap}',
+      H + '#SAVED_win0.psx-saved table{background:#EAF7F0!important;border-color:#BFE3CF!important}' + H + '#SAVED_win0.psx-saved #saveWait_win0{display:none!important}',
+      H + '#SAVED_win0.psx-saved #ptStatusText_win0{color:#146C43!important;padding-left:10px!important}',
+      H + '#SAVED_win0.psx-saved #ptStatusText_win0:before{content:"";flex:none;width:20px;height:20px;border-radius:50%;background:#1F8A5B url("data:image/svg+xml,%3Csvg xmlns=\'http:%2F%2Fwww.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23fff\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M5.500 12.500l4 4L18.500 8\'/%3E%3C/svg%3E") center/13px no-repeat}'
     ].join('\n');
 
     /* other PSX files (hover cards, ...) are told about every page or pop-up document that gets the skin */
@@ -1763,6 +1879,11 @@
       if (!d || !d.head || d.getElementById('psx-skin')) return;
       var s = d.createElement('style'); s.id = 'psx-skin'; s.textContent = SKIN; d.head.appendChild(s);
       d.documentElement.classList.add('psx', 'psx-' + kind);
+      var sv = d.getElementById('SAVED_win0'); /* the "Saved" box: green with a check while its text says Saved */
+      if (sv && window.MutationObserver) {
+        var savedMark = function () { sv.classList.toggle('psx-saved', /\bsaved\b/i.test(sv.textContent || '')); };
+        new MutationObserver(savedMark).observe(sv, { childList: true, subtree: true, characterData: true }); savedMark();
+      }
       docs = docs.filter(function (x) { return x.d.defaultView; }); docs.push({ d: d, k: kind });
       docHooks.forEach(function (f) { try { f(d, kind); } catch (e) { } });
       if (d._psxKeys) return; d._psxKeys = true;
@@ -1854,6 +1975,1040 @@
       try { window.dispatchEvent(new Event('resize')); } catch (e) { } /* the delivered page sizes the frame itself again */
     };
     window.__PSX_SHELL_READY__ = true;
+  }
+  boot();
+})();
+
+/* psx-reflow.js : a responsive, Fluid-like layout for CLASSIC pages (experimental, off unless listed in fluidLayout).
+   Loads after psx-shell.js (uses __PSX_API__.onDoc).
+   When the content frame is narrow, fields go in one column with their label above, and grid rows become cards.
+     - The page stays PeopleSoft's own: no element is moved, removed or renamed. Only psx-* classes, a data attribute with
+       the column name, a CSS variable with the place in the column (--psx-o) and a stylesheet are added, so PeopleSoft's
+       scripts, PeopleCode, security and Save are the same.
+     - The order of the column comes from where things are on the normal page, not from their order in the document:
+       PeopleSoft often puts a field a few pixels higher than its label, and so before it in the document. A label and its
+       field stay together, and a box beside a column of fields comes after that column.
+     - Every page is checked first, in the order it will be shown: each label must come directly before its field (a check
+       box or radio button may come first), and each field outside a grid must have a label. If one does not, or the page
+       has content that cannot be stacked, the whole page keeps its normal layout.
+     - The check runs again after each partial refresh.
+     - Phones show classic pages 980 pixels wide and zoomed out. Once a page has passed, its frame gets the phone's real
+       width. A page that did not pass stays zoomed out.
+   In the browser console, __PSX_REFLOW__ has the result for the current page: { status: 'ready' | 'kept', reasons, ... }.
+   Not changed: search pages without a page container, pop-up windows, and the data the server sends. */
+(function () {
+  function boot() {
+    var A = window.__PSX_API__;
+    if (!A || !window.__PSX_READY__) return setTimeout(boot, 80);
+    if (!A.shell) return;
+    var CFG = window.__PSX_CFG__ || {}, LIST = (CFG.config || {}).fluidLayout;
+    if (LIST !== true && !(LIST && LIST.length)) return;
+    if (!A.onDoc || !A.shellNative) return setTimeout(boot, 80);
+    if (window.__PSX_REFLOW_ON__) return; window.__PSX_REFLOW_ON__ = true;
+
+    var R = 'html.psx-reflow ', SHOWN = ':not([hidden]):not([style*="display:none"]):not([style*="display: none"])';
+    var LAY = R + 'table.psx-lay' + SHOWN, CARDS = R + 'table.psx-cards' + SHOWN, BAR = R + 'table.psx-bar' + SHOWN;
+    var TEXT = ['input[type="text"]', 'input[type="password"]', 'input:not([type])', 'select', 'textarea'];
+    function each(prefix, list) { return list.map(function (x) { return prefix + x; }).join(','); }
+    var SIZE = 'width:auto!important;min-width:0!important;height:auto!important;box-sizing:border-box!important}', BLOCK = '{display:block!important;' + SIZE;
+    /* psx-measure is only on while positions are read: the normal layout, wide enough that nothing wraps */
+    var CSS = 'html.psx-measure #win0divPAGECONTAINER{width:1100px!important;max-width:none!important}\n@media (max-width:700px){' + [
+      R + 'body{min-width:0!important}',
+      R + '#win0divPAGECONTAINER{padding:14px!important;width:auto!important;min-width:0!important}',
+      /* one column: the table is a flex column, its rows make no boxes, each cell takes its place from --psx-o */
+      LAY + '{display:flex!important;flex-direction:column;align-items:stretch;' + SIZE,
+      LAY + '>tbody,' + LAY + '>tbody>tr' + SHOWN + '{display:contents!important}',
+      LAY + '>tbody>tr>td' + SHOWN + BLOCK,
+      LAY + '>tbody>tr>td' + SHOWN + '{order:var(--psx-o,0);max-width:100%!important;white-space:normal!important;text-align:left!important;padding:3px 0!important}',
+      LAY + '>tbody>tr>td.psx-gap' + SHOWN + '{display:none!important}', /* with SHOWN, or the rule above would win */
+      R + '#win0divPAGECONTAINER [class*="LABEL"]{white-space:normal!important}',
+      /* room inside group boxes and scroll areas, and around their headings */
+      R + 'table.psx-lay.PSGROUPBOX' + SHOWN + ',' + R + 'table.psx-lay[class*="SCROLLAREABODY"]:not([class*="BODYWBO"]):not([class*="BODYNBO"])' + SHOWN + '{padding:6px 12px 12px!important}',
+      LAY + '>tbody>tr>td.PAGROUPDIVIDER' + SHOWN + ',' + LAY + '>tbody>tr>td.PSGROUPBOXLABEL' + SHOWN + '{padding:10px 12px!important}',
+      /* the link around a delivered button is lower than the button, so buttons in one column would overlap */
+      LAY + ' a.PSPUSHBUTTON,' + LAY + ' a.PSPUSHBUTTONDISABLED,' + LAY + ' a.PSPUSHBUTTON>span,' + LAY + ' a.PSPUSHBUTTONDISABLED>span{display:inline-block!important;float:none!important;height:auto!important}',
+      LAY + ' a.PSPUSHBUTTON input,' + LAY + ' a.PSPUSHBUTTONDISABLED input{height:auto!important;min-height:44px!important}',
+      /* fields: full width, large enough to touch; 16px text stops the phone zooming in when a field is touched */
+      each(R + '#win0divPAGECONTAINER ', TEXT) + '{width:100%!important;max-width:100%!important;min-width:0!important;min-height:44px!important;box-sizing:border-box!important;font-size:16px!important;padding:8px 10px!important}',
+      R + '#win0divPAGECONTAINER input[type="checkbox"],' + R + '#win0divPAGECONTAINER input[type="radio"]{width:22px!important;height:22px!important;margin:8px 8px 8px 0!important}',
+      R + '.psx-fld' + SHOWN + '{display:flex!important;align-items:center;gap:6px;width:auto!important}',
+      R + '.psx-fld>input,' + R + '.psx-fld>select{flex:1 1 auto}',
+      R + '.psx-fld>a{flex:none;display:inline-grid;place-items:center;min-width:44px;min-height:44px}',
+      /* grids: each row is a card and each value has its column name; a grid that cannot be cards scrolls sideways */
+      CARDS + ',' + CARDS + '>tbody,' + CARDS + '>tbody>tr' + SHOWN + ',' + CARDS + '>tbody>tr>td' + SHOWN + BLOCK,
+      CARDS + '>tbody>tr.psx-head' + SHOWN + ',' + CARDS + '>thead>tr.psx-head' + SHOWN + '{display:none!important}',
+      CARDS + '>tbody>tr.psx-card' + SHOWN + '{margin:10px 0!important;padding:10px 12px!important;border:1px solid var(--ln,#D9E2F0)!important;border-radius:12px!important;background:#fff!important}',
+      CARDS + '>tbody>tr.psx-card>td' + SHOWN + '{border:0!important;padding:5px 0!important;text-align:left!important;white-space:normal!important}',
+      CARDS + '>tbody>tr.psx-card>td[data-psx-label]:before{content:attr(data-psx-label);display:block;margin-bottom:2px;color:var(--mu,#5D6C86);font-size:12px;font-weight:650}',
+      R + 'table.psx-wide' + SHOWN + '{display:block!important;width:auto!important;max-width:100%!important;overflow-x:auto!important}',
+      /* page tabs scroll sideways, toolbar buttons wrap */
+      R + '#win0divPSPANELTABS{max-width:100%!important;margin-left:0!important;overflow-x:auto!important;overflow-y:hidden!important;white-space:nowrap}',
+      BAR + ',' + BAR + '>tbody{display:block!important;width:auto!important}',
+      BAR + '>tbody>tr' + SHOWN + '{display:flex!important;flex-wrap:wrap;gap:8px}',
+      BAR + '>tbody>tr>td' + SHOWN + '{display:block!important;width:auto!important;height:auto!important}',
+      BAR + ' a,' + BAR + ' a>span{display:inline-block!important;float:none!important;height:auto!important}',
+      BAR + ' input[type="button"],' + BAR + ' input[type="submit"]{height:auto!important;min-height:44px!important}'
+    ].join('\n') + '}';
+
+    function all(e, sel) { return [].slice.call(e.querySelectorAll(sel)); }
+    function txt(e) { return (e.textContent || '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
+    function seen(e) { return e.getClientRects().length > 0 && e.ownerDocument.defaultView.getComputedStyle(e).visibility !== 'hidden'; }
+    function tick(e) { return e.tagName === 'INPUT' && /^(checkbox|radio)$/.test(e.type); }
+    function flat(a) { return [].concat.apply([], a); }
+    function rowsOf(t) { return [].filter.call(t.rows, function (r) { return r.closest('table') === t; }); }
+    function inBar(e) { return !!e.closest('#win0divPSTOOLBAR'); }
+
+    /* ---------- grids: the table that holds the data rows (heading classes differ: PAGRIDHEADER, ...GRIDCOLUMNHDR) ---------- */
+    function grids(page) {
+      var out = [];
+      all(page, 'td[class*="GRIDROW"],td[class*="GRIDODDROW"],td[class*="GRIDEVENROW"],th[class*="GRIDHEADER"],th[class*="GRIDCOLUMNHDR"],td[class*="GRIDCOLUMNHDR"]').forEach(function (c) {
+        var t = c.closest('table');
+        if (page.contains(t) && !out.some(function (g) { return g.t === t; })) out.push({ t: t });
+      });
+      out = out.filter(function (g) { return !out.some(function (o) { return o !== g && o.t.contains(g.t); }); });
+      out.forEach(function (g) {
+        var rows = rowsOf(g.t);
+        g.head = rows.filter(function (r) { return r.cells.length && [].every.call(r.cells, function (c) { return c.tagName === 'TH' || /GRIDCOLUMNHDR/.test(c.className); }); });
+        g.data = rows.filter(function (r) { return g.head.indexOf(r) < 0 && [].some.call(r.cells, function (c) { return /GRID(ROW|ODDROW|EVENROW)/.test(c.className); }); });
+        var n = g.head.length === 1 ? g.head[0].cells.length : -1;
+        g.cards = n > 0 && g.head.concat(g.data).every(function (r) {
+          return r.cells.length === n && [].every.call(r.cells, function (c) { return c.colSpan === 1 && c.rowSpan === 1; });
+        });
+      });
+      return out;
+    }
+
+    /* ---------- the order of one column ---------- */
+    /* where the content of a cell is (the cell itself can span several rows and columns) */
+    function boxOf(c) {
+      var b = null, d = c.ownerDocument, w = d.defaultView;
+      function add(r) { if (r.width && r.height) b = join(b, { l: r.left, t: r.top, r: r.right, b: r.bottom }); }
+      (function walk(e) {
+        [].forEach.call(e.childNodes, function (n) {
+          if (n.nodeType === 3) {
+            if (!n.nodeValue.replace(/ /g, ' ').trim()) return;
+            var g = d.createRange(); g.selectNodeContents(n); add(g.getBoundingClientRect());
+          } else if (n.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(n.tagName) && w.getComputedStyle(n).visibility !== 'hidden') {
+            if (/^(DIV|SPAN|NOBR|P|FONT|B|STRONG)$/.test(n.tagName)) walk(n); else add(n.getBoundingClientRect());
+          }
+        });
+      })(c);
+      return b;
+    }
+    function join(a, b) { return !a ? b : !b ? a : { l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) }; }
+    /* groups with a clear line between them; a few pixels of overlap are allowed, because rows are packed closely */
+    function split(u, from, to, slack) {
+      var out = [], end = 0;
+      u.slice().sort(function (a, b) { return a[from] - b[from]; }).forEach(function (x) {
+        if (out.length && x[from] < end - slack) { out[out.length - 1].push(x); end = Math.max(end, x[to]); }
+        else { out.push([x]); end = out.length > 1 ? Math.max(end, x[to]) : x[to]; }
+      });
+      return out;
+    }
+    /* reading order: by rows; where there is no clear row (a tall box beside several fields), by columns */
+    function reading(u) {
+      if (u.length < 2) return u;
+      var g = split(u, 't', 'b', 6);
+      if (g.length < 2) g = split(u, 'l', 'r', 2);
+      if (g.length < 2) return u.slice().sort(function (a, b) { return a.t - b.t || a.l - b.l; });
+      return flat(g.map(reading));
+    }
+    function cellIn(t, e) { /* the cell of table t that holds e */
+      var c = e.closest('td,th');
+      while (c && c.closest('table') !== t) c = c.parentElement.closest('td,th');
+      return c;
+    }
+    function place(t, pairs, ev) {
+      var lead = [], taken = [], units = [], rest = [];
+      pairs.forEach(function (p) { /* a label alone in its cell goes with the cell of its field */
+        if (!t.contains(p.l) || !t.contains(p.f)) return;
+        var a = cellIn(t, p.l), b = cellIn(t, p.f);
+        if (!a || !b || a === b || taken.indexOf(a) >= 0 || ev.some(function (e) { return e !== p.l && a.contains(e); })) return;
+        if (tick(p.f) && p.l.getBoundingClientRect().left > p.f.getBoundingClientRect().left) return; /* its label is on the right */
+        taken.push(a); lead.push({ a: a, b: b });
+      });
+      flat(rowsOf(t).map(function (r) { return [].slice.call(r.cells); })).forEach(function (c) {
+        if (taken.indexOf(c) >= 0) return;
+        var cells = lead.filter(function (x) { return x.b === c; }).map(function (x) { return x.a; }).concat(c);
+        var u = cells.map(boxOf).reduce(join, null);
+        if (u) { u.cells = cells; units.push(u); } else rest = rest.concat(cells);
+      });
+      return { t: t, cells: flat(reading(units).map(function (u) { return u.cells; })).concat(rest) };
+    }
+
+    /* ---------- can this page be stacked? ---------- */
+    function fieldOf(d, l) {
+      var f = l.getAttribute('for'), e = f && d.getElementById(f);
+      if (e) return e;
+      /* display-only fields: the label is in win0div<FIELD>lbl$n and the value in win0div<FIELD>$n */
+      var b = l.closest('[id^="win0div"]'), m = b && /^(win0div.+)lbl(\$\d+)?$/.exec(b.id);
+      return m ? d.getElementById(m[1] + (m[2] || '')) : null;
+    }
+    function analyse(d) { /* reads positions: call it with psx-measure on */
+      var page = d.getElementById('win0divPAGECONTAINER');
+      if (!page) return { page: null, grids: [], labels: 0, order: [], reasons: ['This page has no page container (for example a search page).'] };
+      var G = grids(page), reasons = [], pairs = [], named = [];
+      function inGrid(e) { return G.some(function (g) { return g.t.contains(e); }); }
+      if (all(page, 'iframe,object,embed,canvas,svg,img[usemap],[contenteditable="true"],[class*="PSTREE"],[class*="PTTREE"]').some(seen)) {
+        reasons.push('The page has a chart, tree, rich text editor or embedded content.');
+      }
+      all(page, 'label,span[class*="LABEL"]').forEach(function (l) {
+        if (!txt(l) || txt(l) === '*' || inGrid(l) || !seen(l)) return; /* * marks a required field, beside its label */
+        if (l.tagName === 'SPAN' && (l.closest('label,a') || !/^PS(EDITBOX|DROPDOWN|LONGEDIT)LABEL/.test(l.className))) return;
+        var f = fieldOf(d, l);
+        if (f && f.tagName === 'INPUT' && f.type === 'hidden') f = null;
+        if (f && !f.contains(l) && !seen(f)) return; /* an empty display-only value, or a field PeopleSoft has hidden */
+        if (!f || !page.contains(f)) { reasons.push('No field was found for the label "' + txt(l) + '".'); return; }
+        named.push(f);
+        if (!f.contains(l) && !l.contains(f)) pairs.push({ l: l, f: f });
+      });
+      var ev = all(page, 'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="image"]),select,textarea').filter(function (e) { return !inGrid(e) && !inBar(e) && seen(e); });
+      var bare = ev.filter(function (e) { return !e.closest('label') && !named.some(function (f) { return f.contains(e); }); });
+      if (bare.length) reasons.push('Without a label: ' + bare.slice(0, 5).map(function (e) { return e.id || e.tagName.toLowerCase(); }).join(', ') + (bare.length > 5 ? ' and ' + (bare.length - 5) + ' more' : '') + '.');
+      pairs.forEach(function (p) { if (ev.indexOf(p.l) < 0) ev.push(p.l); if (ev.indexOf(p.f) < 0) ev.push(p.f); });
+
+      var order = all(page, 'table').filter(function (t) { return !inGrid(t) && !inBar(t); }).map(function (t) { return place(t, pairs, ev); });
+      /* labels and fields in the order in which they will be shown */
+      var shown = [];
+      (function walk(e) {
+        if (ev.indexOf(e) >= 0) shown.push(e);
+        var o = e.tagName === 'TABLE' && order.filter(function (x) { return x.t === e; })[0];
+        (o ? o.cells : [].slice.call(e.children)).forEach(walk);
+      })(page);
+      pairs.forEach(function (p) {
+        var i = shown.indexOf(p.l);
+        if (i < 0 || (shown[i + 1] !== p.f && !(tick(p.f) && shown[i - 1] === p.f))) reasons.push('The label "' + txt(p.l) + '" would not be directly before its field.');
+      });
+      if (!pairs.length && !G.length) reasons.push('No labelled fields or grids were found.');
+      return { page: page, grids: G, labels: pairs.length, order: order, reasons: reasons };
+    }
+
+    /* ---------- add or remove the marks (nothing is measured here, so nothing is drawn in between) ---------- */
+    var MARKS = ['psx-lay', 'psx-gap', 'psx-fld', 'psx-cards', 'psx-wide', 'psx-head', 'psx-card', 'psx-bar'];
+    function clear(d) {
+      d.documentElement.classList.remove('psx-reflow');
+      all(d, MARKS.map(function (m) { return '.' + m; }).join(',')).forEach(function (e) {
+        MARKS.forEach(function (m) { e.classList.remove(m); });
+        if (!e.className) e.removeAttribute('class');
+      });
+      all(d, '[data-psx-label]').forEach(function (e) { e.removeAttribute('data-psx-label'); });
+      all(d, '[style*="--psx-o"]').forEach(function (e) { e.style.removeProperty('--psx-o'); if (!e.getAttribute('style')) e.removeAttribute('style'); });
+    }
+    function mark(d, a) {
+      a.order.forEach(function (o) {
+        o.t.classList.add('psx-lay');
+        o.cells.forEach(function (c, i) {
+          c.style.setProperty('--psx-o', String(i + 1));
+          if (!txt(c) && !c.querySelector('[id],input,select,textarea,button,a')) c.classList.add('psx-gap');
+        });
+      });
+      all(a.page, 'input[type="text"],input:not([type]),select').forEach(function (e) {
+        var p = e.parentElement;
+        if (p.tagName === 'DIV' && [].some.call(p.children, function (x) { return x.tagName === 'A'; })) p.classList.add('psx-fld');
+      });
+      a.grids.forEach(function (g) {
+        g.t.classList.add(g.cards ? 'psx-cards' : 'psx-wide');
+        if (!g.cards) return;
+        var names = [].map.call(g.head[0].cells, txt);
+        g.head[0].classList.add('psx-head');
+        g.data.forEach(function (r) {
+          r.classList.add('psx-card');
+          [].forEach.call(r.cells, function (c, i) { if (names[i]) c.setAttribute('data-psx-label', names[i]); });
+        });
+      });
+      all(d, '#win0divPSTOOLBAR table').forEach(function (t) { t.classList.add('psx-bar'); });
+      d.documentElement.classList.add('psx-reflow');
+    }
+
+    /* ---------- phone: give the frame the phone's real width, at the same scale as the PSX bar ---------- */
+    var Z = CFG.phoneZoom > 1 ? CFG.phoneZoom : 1, fitStyle = null, native = false, ready = false;
+    function fit() {
+      if (Z === 1) return;
+      if (!fitStyle) { fitStyle = document.createElement('style'); fitStyle.id = 'psx-reflow-frame'; document.head.appendChild(fitStyle); }
+      var css = ready && !native ? 'html body #ptifrmtgtframe{width:calc(100vw / ' + Z + ')!important;height:calc((100vh - ' + 56 * Z + 'px) / ' + Z + ')!important;transform:scale(' + Z + ')!important;transform-origin:0 0!important}' : '';
+      if (fitStyle.textContent !== css) fitStyle.textContent = css;
+    }
+    var shellNative = A.shellNative;
+    A.shellNative = function (on) { shellNative(on); native = !!on; fit(); };
+
+    function listed(d) {
+      if (LIST === true) return true;
+      var u = /\/ps[pc]\//.test(d.URL) ? d.URL : location.href;
+      return [].concat(LIST).some(function (x) { return x && u.indexOf(x) >= 0; });
+    }
+    function result(d, r) { d._psxReflow = window.__PSX_REFLOW__ = r; }
+    function apply(d) {
+      if (!d.defaultView || !d.body || d.readyState === 'loading') return;
+      var w = d.defaultView, h = d.documentElement, x = w.scrollX, y = w.scrollY, a;
+      if (!d.getElementById('psx-reflow-css')) { var s = d.createElement('style'); s.id = 'psx-reflow-css'; s.textContent = CSS; d.head.appendChild(s); }
+      /* the normal layout is on only while the positions are read; it is never drawn */
+      h.classList.remove('psx-reflow'); h.classList.add('psx-measure');
+      try { a = analyse(d); } finally { h.classList.remove('psx-measure'); }
+      ready = !a.reasons.length;
+      clear(d);
+      if (ready) mark(d, a);
+      fit();
+      if (w.scrollX !== x || w.scrollY !== y) w.scrollTo(x, y);
+      result(d, {
+        status: ready ? 'ready' : 'kept', reasons: a.reasons, labels: a.labels,
+        cardGrids: a.grids.filter(function (g) { return g.cards; }).length, scrollGrids: a.grids.filter(function (g) { return !g.cards; }).length
+      });
+    }
+    A.onDoc(function (d, kind) {
+      if (kind !== 'page' || d._psxReflowOn) return; d._psxReflowOn = true;
+      if (!listed(d)) { ready = false; fit(); return; }
+      var t = null;
+      function later() {
+        if (t) return;
+        t = setTimeout(function () {
+          t = null;
+          try { apply(d); } catch (e) { clear(d); ready = false; fit(); result(d, { status: 'kept', reasons: ['Error: ' + (e && e.message)] }); }
+        }, 30);
+      }
+      if (window.MutationObserver) new MutationObserver(later).observe(d.documentElement, { childList: true, subtree: true });
+      d.addEventListener('DOMContentLoaded', later);
+      later();
+    });
+  }
+  boot();
+})();
+
+/* psx-fluid.js : the new look on FLUID pages other than the homepage. Loads after psx-shell.js.
+   A Fluid page is one document: PeopleSoft's header (#PT_HEADER) on top of the page (#PT_MID_SECTION). The loader has
+   already made room for the PSX top bar and turned PeopleSoft's header into a title strip (FLUID_CSS in
+   psx-live.loader.js). This file adds:
+     - skin  : a stylesheet for the Fluid page and its pop-up windows (fonts, fields, buttons, sections, lists, side panel)
+               in the user's colour design. Only the look changes: no element is moved, removed or renamed, so PeopleSoft's
+               own scripts keep working.
+     - strip : Back and Accessibility stay on the left of the title, the Actions menu on the right (PeopleSoft's own
+               buttons). The title starts after them.
+   Switched off per user with the classic pages (account menu > Switch off the new page design). */
+(function () {
+  function boot() {
+    var A = window.__PSX_API__;
+    if (!window.__PSX_THEMES_READY__ || !A) return setTimeout(boot, 60);
+    if (!A.fluid) return;
+    var root = A.root, CFG = window.__PSX_CFG__ || {}, app = root.getElementById('app');
+    var cs = getComputedStyle(app);
+    function v(n, d) { return (cs.getPropertyValue(n) || '').trim() || d; }
+    /* PeopleSoft draws Fluid pages light. With a dark colour design (Midnight) the area around the page and the top bar are
+       dark, but the page keeps dark text on white: the design's text colours (made for dark surfaces) are not used there */
+    var dark = (function (c) {
+      var m = /^#?([0-9a-f]{6})$/i.exec(c); if (!m) return false;
+      var n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 110;
+    })(v('--bg', '#F1F5FC'));
+    function t(n, d) { return dark ? d : v(n, d); }
+    var F = '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif';
+    var H = 'html.psx-fl ', M = 'html.psx-fl #PT_WRAPPER ';
+    /* buttons PeopleSoft draws as text (not the icon-only ones: calendar, look-up, close, header) */
+    var BTN = M + '.ps_box-button:not(.psc_image_only):not(.ps_header_button) a.ps-button,' + H + '#pt_modals .ps_box-button:not(.psc_image_only) a.ps-button';
+    var PRI = M + '.ps_box-button.psc_primary:not(.psc_image_only) a.ps-button,' + M + '.psc_primary>.ps-button-wrapper>a.ps-button';
+    var FIELD = H + 'input.ps-edit:not([type="checkbox"]):not([type="radio"]),' + H + 'select.ps-dropdown,' + H + 'textarea.ps-edit';
+    var SKIN = [
+      'html.psx-fl{--a:' + t('--accent', '#3B5BDB') + ';--ai:' + t('--accent-ink', '#2B44B0') + ';--as:' + t('--accent-soft', '#E6EBFB') + ';--ink:' + t('--ink', '#0C1830') + ';--ink2:' + t('--ink2', '#2B3A55') + ';--mu:' + t('--muted', '#5D6C86') + ';--ln:' + t('--line', '#D9E2F0') + ';--ln2:' + t('--line2', '#E7EDF7') + ';--soft:' + t('--surface2', '#F6F9FE') + ';--bg:' + v('--bg', '#F1F5FC') + '}',
+      H + ',' + H + 'body{background:var(--bg)!important}',
+      H + 'body,' + H + '.ps-label,' + H + '.ps-text,' + H + '.ps-link,' + H + '.ps-button,' + H + '.ps_box-value,' + H + 'input,' + H + 'select,' + H + 'textarea,' + H + 'h1,' + H + 'h2,' + H + 'h3,' + H + 'th,' + H + 'td,' + H + 'li{font-family:' + F + '!important}',
+      H + 'body{color:var(--ink)}',
+      /* the page area: the colour design's background, the page itself on a white card */
+      M + '#PT_MID_SECTION,' + M + '#PT_CONTENT,' + M + '#PT_MAIN{background-color:transparent!important}',
+      M + '#PT_MAIN>.ps_pagecontainer{box-sizing:border-box!important;width:calc(100% - 32px)!important;background:#fff!important;margin:16px 16px 0!important;border:1px solid var(--ln)!important;border-bottom:0!important;border-radius:14px 14px 0 0!important;box-shadow:0 1px 2px rgba(16,28,40,.05)}',
+      /* side panel (search, sections of a page) */
+      M + '#PT_SIDE,' + M + '.psc_panel-action{background:#fff!important;border-right:1px solid var(--ln)!important}',
+      M + '.psc_panel-button a.ps-button{background:var(--a)!important;border-color:var(--a)!important}' + M + '.psc_panel-button a.ps-button:hover{background:var(--ai)!important}',
+      M + '#PT_SIDE .ps_box-group.psc_border-standard,' + M + '#PT_SIDE .ps_box-group.psc_layout.psc_border{border-color:var(--ln)!important;border-radius:12px!important}',
+      /* labels, text, links */
+      H + '.ps-label{color:var(--ink2)!important;font-weight:600!important}',
+      H + 'a.ps-link,' + H + 'a.ps-link:visited{color:var(--a)!important}' + H + 'a.ps-link:hover{color:var(--ai)!important}',
+      /* section titles (PeopleSoft draws them in the theme colour, often brown or orange) */
+      M + 'h2.ps_header-group,' + M + '.ps_header-group,' + M + '.ps_box-group>.ps_header-group .ps-text,' + M + 'h2.ps_header-group .ps-text,' + M + '.ps_groupleth,' + M + '.ps_groupleth .ps-text,' + M + 'a.ps-link.ps_header-group-link{color:var(--ink)!important;font-weight:720!important}',
+      M + 'h2.ps_header-group{border-bottom-color:var(--ln)!important}',
+      M + '.psc_collapsible>.ps_header-group img,' + M + '.ps_header-group .ps-img{filter:grayscale(1) brightness(.5)}',
+      M + 'hr,' + M + '.ps_box-separator{border-color:var(--ln)!important;background-color:var(--ln)!important}',
+      M + 'h1.ps_pagetitle,' + M + '.ps_pagetitle .ps-text{color:var(--ink)!important;font-weight:740!important}',
+      /* fields */
+      FIELD + '{border:1px solid #C5D0E2!important;border-radius:8px!important;background-color:#fff!important;color:var(--ink)!important;box-shadow:none!important;outline:0}',
+      FIELD.replace(/,/g, ':focus,') + ':focus{border-color:var(--a)!important;box-shadow:0 0 0 3px var(--as)!important}',
+      H + 'input.ps-edit[disabled],' + H + 'select.ps-dropdown[disabled],' + H + 'textarea.ps-edit[disabled],' + H + 'input.ps-edit[readonly]{background-color:var(--soft)!important;color:var(--mu)!important}',
+      H + 'input[type="checkbox"],' + H + 'input[type="radio"]{accent-color:var(--a)}',
+      /* buttons */
+      BTN + '{border:1px solid #C5D0E2!important;border-radius:9px!important;background:#fff!important;color:var(--ink)!important;font-weight:620!important;box-shadow:0 1px 1px rgba(16,28,40,.04)!important;text-decoration:none!important}',
+      BTN.split(',').map(function (x) { return x + ':hover'; }).join(',') + '{border-color:var(--a)!important;background:var(--as)!important;color:var(--ai)!important}',
+      BTN.split(',').map(function (x) { return x + ' .ps-text'; }).join(',') + '{color:inherit!important}',
+      PRI + '{background:var(--a)!important;border-color:var(--a)!important;color:#fff!important}',
+      PRI.split(',').map(function (x) { return x + ':hover'; }).join(',') + '{background:var(--ai)!important;border-color:var(--ai)!important;color:#fff!important}',
+      PRI.split(',').map(function (x) { return x + ' .ps-text'; }).join(',') + '{color:#fff!important}',
+      /* lists and grids */
+      M + '.ps_grid-flex,' + M + 'table.ps_grid-flex{border-color:var(--ln)!important}',
+      M + '.ps_grid-flex th,' + M + '.ps_grid-head .ps_grid-col,' + M + 'th.ps_grid-col{background:var(--soft)!important;color:var(--ink2)!important;font-weight:680!important;border-color:var(--ln)!important}',
+      M + '.ps_grid-flex td,' + M + 'td.ps_grid-cell{border-color:var(--ln2)!important}',
+      M + 'tr.ps_grid-row:hover>td{background:var(--as)!important}',
+      M + 'li.ps_grid-row,' + M + '.ps_listview li{border-color:var(--ln2)!important}',
+      M + '.ps_grid-list li.ps_grid-row:hover,' + M + 'ul.ps_grid-body>li:hover{background:var(--as)!important}',
+      /* tabs (Fluid page tabs and the segmented "tab" bars) */
+      M + '.ps_tabs .ps_tab.psc_selected a,' + M + '.ps_tab.psc_selected .ps-link,' + M + '.ps_tab[aria-selected="true"] .ps-link{color:var(--a)!important;border-bottom-color:var(--a)!important}',
+      /* left-hand list of pages in a two-panel component */
+      M + '.ps_ag-step.psc_selected,' + M + '.psc_selected>.ps_box-group.ps_ag-step,' + M + '#PT_SIDE li.psc_selected{background:var(--as)!important;box-shadow:inset 3px 0 0 var(--a)}',
+      /* PeopleSoft's confirmation line under the header ("Saved") */
+      H + '#win0hdrdivPT_CONFIRM_AREA{background:#EAF7F0!important;color:#146C43!important;border-bottom:1px solid #BFE3CF!important}',
+      /* pop-up windows (Fluid modal frame drawn in this page) */
+      H + '.ps_modal_container,' + H + '#pt_modals .ps_modal_container{border-radius:14px!important;overflow:hidden!important;box-shadow:0 24px 60px -16px rgba(8,22,66,.5),0 0 0 1px rgba(8,22,66,.08)!important;border:0!important}',
+      H + '.ps_modal_header,' + H + '.ps_modal_header .ps_header{background:#fff!important;background-image:none!important;border-bottom:1px solid var(--ln2)!important}',
+      H + '.ps_modal_header .ps_modal_title,' + H + '.ps_modal_title .ps-text,' + H + '.ps_modal_title{color:var(--ink)!important;font-weight:680!important}',
+      H + '.ps_modal_header .ps-img{filter:brightness(0);opacity:.7}',
+      H + '#pt_modalMask,' + H + '.ps_modal_mask{background-color:rgba(11,22,56,.45)!important}',
+      /* the Actions menu and other PeopleSoft pop-up menus */
+      H + '.ps_popup-menu,' + H + '.ps_popup-menu .ps_content-group{border-radius:12px!important}',
+      H + '.ps_popup-menu{box-shadow:0 18px 40px -12px rgba(8,22,66,.35),0 0 0 1px rgba(8,22,66,.08)!important;border:0!important}',
+      H + '.ps_popup-menu .ps_box-menuitem a:hover{background:var(--as)!important;color:var(--ai)!important}'
+    ].join('\n');
+
+    /* phone: a narrower margin round the page card, fields a size that is easy to touch (and 16 px text, so the phone does
+       not zoom in when one is touched); the header is the bar, so its title takes the bar's text colour */
+    if (A.phone) SKIN += '\n' + M + '#PT_MAIN>.ps_pagecontainer{width:calc(100% - 20px)!important;margin:10px 10px 0!important;border-radius:16px 16px 0 0!important}' +
+      M + 'input.ps-edit,' + M + 'select.ps-dropdown{min-height:44px!important;font-size:16px!important}' + M + 'textarea.ps-edit{font-size:16px!important}' +
+      M + '#PT_HEADER h1.ps_pagetitle,' + M + '#PT_HEADER .ps_pagetitle .ps-text{color:' + (app.classList.contains('th-top') ? '#fff' : '#0C1830') + '!important;font-weight:650!important}';
+    var st = document.createElement('style'); st.id = 'psx-fluid-skin'; st.textContent = SKIN;
+    document.head.appendChild(st);
+    document.documentElement.classList.add('psx-fl');
+
+    /* the title starts after the buttons on the left of the strip (Back, Accessibility): their width changes per page */
+    var lastLeft = -1;
+    function measure() {
+      var c = document.getElementById('win0hdrdivPT_NAV_CONT'), w = 16;
+      if (c) [].forEach.call(c.querySelectorAll('.ps_header_button'), function (b) {
+        var r = b.getBoundingClientRect(); if (r.width && r.height) w = Math.max(w, r.right + 10);
+      });
+      if (w !== lastLeft) { lastLeft = w; document.documentElement.style.setProperty('--psx-fl-left', Math.round(w) + 'px'); }
+    }
+    measure();
+
+    /* pop-up windows (look-ups, secondary pages) are separate documents in frames: they get the same skin */
+    function skinFrame(f) {
+      var d; try { d = f.contentDocument; } catch (e) { return; }
+      if (!d || !d.head || d.getElementById('psx-fluid-skin')) return;
+      var s = d.createElement('style'); s.id = 'psx-fluid-skin'; s.textContent = SKIN; d.head.appendChild(s);
+      d.documentElement.classList.add('psx-fl');
+      d.addEventListener('keydown', function (e) { /* Ctrl+K typed in a pop-up still opens the PSX search */
+        if (A.host.style.display === 'none') return;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); window.focus(); var q = root.getElementById('q'); if (q) { q.focus(); q.select(); } }
+      }, true);
+    }
+    function frames() {
+      [].forEach.call(document.querySelectorAll('iframe[id^="ptModFrame"],#pt_modals iframe,.ps_modal_content iframe'), function (f) {
+        if (!f._psxL) { f._psxL = true; f.addEventListener('load', function () { skinFrame(f); }); }
+        skinFrame(f);
+      });
+    }
+    var pend = null;
+    if (window.MutationObserver) new MutationObserver(function () {
+      if (pend) return; pend = setTimeout(function () { pend = null; measure(); frames(); }, 80);
+    }).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', measure);
+    document.addEventListener('mousedown', function (e) { /* a click in the page closes the PSX menus */
+      if (e.target === A.host) return; A.closeMega(); A.closeQab(); A.closePal(); A.closeWs();
+    }, true);
+
+    /* ---------- delivered header on demand (account menu > Delivered header) ---------- */
+    var back = null;
+    A.shellNative = function (on) {
+      if (CFG.shellStyle) CFG.shellStyle.disabled = !!on;
+      st.disabled = !!on; document.documentElement.classList.toggle('psx-fl', !on);
+      A.host.style.display = on ? 'none' : '';
+      if (on && !back) {
+        back = document.createElement('button'); back.type = 'button'; back.id = 'psx-back'; back.textContent = 'New design';
+        back.style.cssText = 'position:fixed;z-index:2147483600;left:16px;bottom:16px;height:36px;padding:0 16px;border:0;border-radius:999px;background:#131920;color:#fff;font:600 13px Segoe UI,Arial,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3)';
+        back.onclick = function () { A.shellNative(false); };
+        document.body.appendChild(back);
+      }
+      if (back) back.style.display = on ? '' : 'none';
+      try { window.dispatchEvent(new Event('resize')); } catch (e) { } /* PeopleSoft sizes the page again */
+    };
+    window.__PSX_FLUID_READY__ = true;
+  }
+  boot();
+})();
+
+/* psx-phone.js : PSX on a phone. Loads after psx.js, psx-modes.js and psx-themes.js; does nothing on larger screens.
+   The loader decides what a phone is (psx-live.loader.js: a window narrower than minWidth, or a phone-sized screen).
+     - homepage  : compact top bar (logo, search, notifications, account), the workspaces as chips, tiles two by two,
+                   the cards below them, and a tab bar at the bottom: Home, Search, Navigator, Favorites, Recent
+     - Navigator : full screen, one level at a time: the areas with their page counts, then folders and pages, a path to
+                   go back up, and a search box that searches the level you are in. Recently visited pages come first.
+     - Fluid page: PeopleSoft's own header is the bar (Back, title, Actions menu); the PSX button at its right end opens
+                   the PSX menu (search, Home, Navigator, Recent, Favorites, notifications, account)
+     - classic   : the phone bar above the page, which the phone shows zoomed out as delivered (classic pages are not
+                   made for phones); the bar is drawn at the phone's own size
+     - lists     : Recently visited, Favorites, notifications and the account menu open as sheets from the bottom
+   Only the look and the way in change: the menu, the pages and PeopleSoft's own buttons are the same. */
+(function () {
+  function boot() {
+    var A = window.__PSX_API__;
+    if (!A || !window.__PSX_READY__ || !window.__PSX_THEMES_READY__) return setTimeout(boot, 60);
+    if (!A.phone || window.__PSX_PHONE__) return;
+    window.__PSX_PHONE__ = true;
+    var root = A.root, esc = A.esc, ICON = A.ICON, ORIGIN = A.ORIGIN, fmt = A.fmt, CFG = window.__PSX_CFG__ || {};
+    function $(id) { return root.getElementById(id); }
+    var app = $('app'), HOME = !A.lite, FLUID = !!A.fluid, CLASSIC = !!A.shell;
+    var X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>';
+    var PMARK = '<svg class="bmk" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6"/><circle cx="27.5" cy="28" r="2.6"/></svg>';
+    var P = '.app.phone ';
+
+    var st = document.createElement('style');
+    st.textContent = [
+      /* what a phone does not show: the wide search box (a button opens it), the sidebar, tabs, menu bars, switchers */
+      P + '.search,' + P + '.navbtn,' + P + '#bRec,' + P + '#bFav,' + P + '#bTips,' + P + '.ws,' + P + '.mb,' + P + '.bc,' + P + '.side,' + P + '.tree,' + P + '.modes,' + P + '.themes,' + P + '.hint,' + P + '.hws,' + P + '.pbn,' + P + '.fab,' + P + '.scrim,' + P + '.mega,' + P + '.fly,' + P + '.wsp,' + P + '.mc,' + P + '.kbd{display:none!important}',
+      P + 'input{font-size:16px!important}', /* smaller text makes the phone zoom in when the box is touched */
+      /* top bar */
+      P + '.bar{height:56px;gap:2px;padding:0 6px 0 14px}' + P + '.brand{margin-right:auto;font-size:19px}' + P + '.brand i{display:none}',
+      P + '.ib{width:42px;height:42px;border-radius:12px}' + P + '.ib svg{width:22px;height:22px}' + P + '.av{width:34px;height:34px;margin:0 4px 0 6px;font-size:12.5px}',
+      /* homepage */
+      '.app.phone:not(.lite):not(.shell) .home{display:block;margin-left:0!important;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}',
+      P + '.hero{padding:18px;border-radius:20px;gap:14px;margin-bottom:14px;align-items:center}' + P + '.hero h1{font-size:21px;line-height:1.2}' + P + '.hero p{font-size:13px;margin-top:4px}',
+      P + '.hav{width:48px;height:48px;font-size:17px}',
+      P + '.wchips{display:flex;gap:8px;overflow-x:auto;margin:0 -14px 16px;padding:2px 14px;scrollbar-width:none}' + P + '.wchips::-webkit-scrollbar{display:none}',
+      P + '.wchip{flex:none;height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:640;font-size:13.5px;color:var(--ink2);white-space:nowrap}',
+      P + '.wchip.on{background:var(--accent);border-color:var(--accent);color:var(--on-top,#fff)}',
+      P + '.kpis{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}' + P + '.kpi{padding:12px;gap:10px;border-radius:16px}' + P + '.kpi .ki{width:38px;height:38px;border-radius:11px}' + P + '.kpi .ki svg{width:20px;height:20px}',
+      P + '.kpi b{font-size:20px}' + P + '.kpi div span{font-size:12px;white-space:normal;line-height:1.25}' + P + '.kpi i,' + P + '.kpi>svg{display:none}' + P + '.kpi:hover,' + P + '.tile:hover{transform:none}',
+      P + '.shx{margin-bottom:12px;align-items:center}' + P + '.shx h2{font-size:19px}' + P + '.shx p{font-size:13px}' + P + '.shx button{font-size:13px}',
+      P + '.tiles{grid-template-columns:1fr 1fr;gap:10px}',
+      P + '.tile{flex-direction:column;align-items:flex-start;gap:10px;padding:14px 12px 13px;min-height:124px;border-radius:16px}' + P + '.tile .ic{width:44px;height:44px;border-radius:12px}' + P + '.tile .ic img{width:28px;height:28px}',
+      P + '.tile b{font-size:14px;line-height:1.25}' + P + '.tile i{font-size:11.5px}' + P + '.tile .go{display:none}' + P + '.tile .tx{width:100%}',
+      P + 'aside{margin-top:6px}' + P + '.card{padding:16px;border-radius:18px;margin-bottom:12px}' + P + '.li,' + P + '.at{min-height:44px}',
+      /* tab bar */
+      '.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:35;display:flex;align-items:stretch;background:color-mix(in srgb,var(--surface) 94%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}',
+      '.ptab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:56px;font-size:11px;font-weight:650;color:var(--muted);border-radius:12px;min-width:0}',
+      '.ptab svg{width:23px;height:23px}.ptab.on{color:var(--accent-ink)}.ptab.on svg{stroke-width:2}',
+      '.ptab .ptabi{width:50px;height:32px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:var(--on-top,#fff);box-shadow:0 6px 14px -6px var(--accent)}.ptab.tnav{color:var(--ink2)}',
+      /* sheets from the bottom: the lists (#qab) and the PSX menu (.hub) */
+      P + '#qab,.hub{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto!important;max-height:82%;overflow:auto;border-radius:22px 22px 0 0;border:0;padding:6px 12px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -18px 48px rgba(8,16,40,.28);z-index:80;animation:psu .22s ease}',
+      P + '#qab:before,.hub:before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 10px}',
+      P + '.pr{padding:10px;min-height:52px}' + P + '.pr .pi{width:38px;height:38px;border-radius:11px}' + P + '.pr .pi svg{width:19px;height:19px}' + P + '.pr kbd,' + P + '.pfoot{display:none}',
+      '.pscrim{display:none;position:fixed;inset:0;background:rgba(8,14,30,.42);z-index:79}.pscrim.on{display:block}',
+      /* search: the search box becomes a full-screen page with Cancel */
+      P + '.pcan{display:none;height:40px;padding:0 8px 0 10px;align-items:center;font-weight:650;color:var(--accent-ink);flex:none}',
+      P + '.psb{display:grid}',
+      '.app.phone.psearch .top{display:block!important;position:fixed!important;left:0;right:0;top:0;z-index:90;background:var(--surface)!important;border-bottom:1px solid var(--line);pointer-events:auto}',
+      '.app.phone.psearch .bar>*{display:none!important}.app.phone.psearch .bar>.search{display:block!important;flex:1;max-width:none;margin:0}.app.phone.psearch .bar>.pcan{display:flex!important}',
+      '.app.phone.psearch .bar{padding:0 6px 0 12px}.app.phone.psearch .search input{height:42px;background:var(--line2)!important;border-color:transparent!important;color:var(--ink)!important;padding-right:12px;border-radius:12px}',
+      '.app.phone.psearch .search input::placeholder{color:var(--muted)!important}.app.phone.psearch .search svg{color:var(--muted)!important;top:12px}',
+      P + '#pal{position:fixed;top:56px!important;left:0!important;right:0;bottom:0;width:auto!important;max-height:none;border-radius:0;border:0;box-shadow:none;padding:6px 8px calc(20px + env(safe-area-inset-bottom));z-index:89;overflow:auto}',
+      /* Navigator */
+      '.pn{position:fixed;inset:0;z-index:85;display:none;flex-direction:column;background:var(--bg);color:var(--ink)}.pn.on{display:flex;animation:pin .22s ease}',
+      '.pnh{flex:none;background:var(--surface);border-bottom:1px solid var(--line);padding:6px 12px 12px}.app.th-top .pnh{background:var(--top);color:#fff;border-bottom:0}',
+      '.pnr1{display:flex;align-items:center;gap:6px;min-height:50px}',
+      '.pnx{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none}.pnx:active{background:rgba(127,127,127,.2)}.pnx svg{width:22px;height:22px}',
+      '.pnt1{flex:1;min-width:0;padding-left:2px}.pnt1 b{display:block;font-size:19px;font-weight:760;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pnt1 i{display:block;font-style:normal;font-size:12.5px;opacity:.78}',
+      '.pncr{display:flex;align-items:center;gap:1px;overflow-x:auto;white-space:nowrap;padding:0 0 8px;scrollbar-width:none;font-size:13px}.pncr::-webkit-scrollbar{display:none}',
+      '.pncr button{padding:4px 8px;border-radius:8px;font-weight:620;opacity:.88;flex:none}.pncr button:active{background:rgba(127,127,127,.2)}.pncr svg{width:12px;height:12px;opacity:.6;flex:none}',
+      '.pns{position:relative;display:block;margin-top:4px}.pns svg{position:absolute;left:13px;top:12px;width:19px;height:19px;color:var(--muted)}',
+      '.pns input{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2,#F7F8FA);padding:0 14px 0 42px;font:inherit;font-size:16px;color:var(--ink);outline:none;-webkit-appearance:none;appearance:none}',
+      '.app.th-top .pns input{background:#fff;border-color:#fff}.app.th-midnight .pns input{background:var(--surface);border-color:var(--line)}.pns input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}',
+      '.pnb{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 14px calc(28px + env(safe-area-inset-bottom))}',
+      '.pnb.fwd{animation:pfw .2s ease}.pnb.bwd{animation:pbw .2s ease}',
+      '.pnl{display:flex;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:16px 6px 8px}.pnl span{margin-left:auto;letter-spacing:0;font-weight:600}',
+      '.pg{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}',
+      '.pnr{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 12px;text-align:left;color:var(--ink);border-top:1px solid var(--line2)}.pg>.pnr:first-child{border-top:0}.pnr:active{background:var(--hover)}',
+      '.pnr>svg{width:18px;height:18px;color:var(--muted)}',
+      '.pni{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c,var(--accent)) 14%,var(--surface));color:var(--c,var(--accent))}.pni svg{width:21px;height:21px}',
+      '.pgi{background:var(--line2);color:var(--ink2)}',
+      '.pntx{flex:1;min-width:0}.pntx b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:640;font-size:15px;line-height:1.3}',
+      '.pntx i{display:block;font-style:normal;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}',
+      '.pnrec{display:flex;gap:8px;overflow-x:auto;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.pnrec::-webkit-scrollbar{display:none}',
+      '.prc{flex:none;max-width:230px;display:flex;align-items:center;gap:8px;height:42px;padding:0 15px 0 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:620;font-size:13.5px;color:var(--ink2)}',
+      '.prc svg{width:16px;height:16px;color:var(--accent)}.prc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.pne{padding:40px 16px;text-align:center;color:var(--muted)}',
+      /* Navigator styles: grid, search first, tree */
+      '.agrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+      '.agt{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:14px 12px 12px;border-radius:16px;background:var(--surface);border:1px solid var(--line);text-align:left;min-height:124px;color:var(--ink);min-width:0}.agt:active{background:var(--hover)}',
+      '.agt .pni{width:44px;height:44px;border-radius:13px}.agt .pni svg{width:23px;height:23px}',
+      '.agt b{font-weight:680;font-size:14.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.agt i{font-style:normal;font-size:12px;color:var(--muted);margin-top:auto}',
+      '.sgs{display:flex;flex-wrap:wrap;gap:8px}.sg{height:38px;padding:0 14px 0 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:620;font-size:14px;color:var(--ink2);display:inline-flex;align-items:center;gap:7px}.sg svg{width:15px;height:15px;color:var(--accent)}.sg:active{background:var(--accent-soft)}',
+      '.pnh.big{padding-top:14px;padding-bottom:16px}.pnh.big .pnt1 b{font-size:26px}.pnh.big .pns input{height:54px;font-size:17px;border-radius:15px}.pnh.big .pns svg{top:17px}',
+      '.pnr.slim{min-height:52px;padding:6px 12px}.pni.sm{width:32px;height:32px;border-radius:10px}.pni.sm svg{width:18px;height:18px}',
+      '.cnt{font-style:normal;font-size:12px;font-weight:650;color:var(--muted);background:var(--line2);border-radius:999px;padding:1px 8px;flex:none}',
+      '.ptr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:7px 12px 7px calc(8px + var(--d) * 18px);text-align:left;color:var(--ink);border-top:1px solid var(--line2)}.pg>.ptr:first-child{border-top:0}.ptr:active{background:var(--hover)}',
+      '.ptr .tcv{width:16px;height:16px;color:var(--muted);flex:none;transition:transform .15s}.ptr.open .tcv{transform:rotate(90deg);color:var(--accent)}.ptr .tsp{width:16px;flex:none}',
+      '.ptr.open{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}.ptr .pntx b{font-size:14.5px}.ptr.pg2 .pntx b{font-weight:520}',
+      '.ptr.ld{color:var(--muted);font-size:13px;padding-left:calc(52px + var(--d) * 18px)}',
+      '.seg2{display:flex;gap:2px;padding:3px;background:var(--line2);border-radius:999px;margin-left:auto}.seg2 button{height:30px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:640;color:var(--muted)}.seg2 button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}',
+      /* PSX menu */
+      '.hu{display:flex;align-items:center;gap:12px;padding:4px 2px 12px}.hav2{width:46px;height:46px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:16px;flex:none}',
+      '.hu div{flex:1;min-width:0}.hu b{display:block;font-size:16.5px;font-weight:700}.hu i{display:block;font-style:normal;font-size:12.5px;color:var(--muted)}',
+      '.hsr{display:flex;align-items:center;gap:10px;width:100%;height:46px;padding:0 14px;border-radius:13px;background:var(--line2);color:var(--muted);font-size:15px;margin-bottom:12px;text-align:left}.hsr svg{width:19px;height:19px}',
+      '.hg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}',
+      '.hgi{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 2px 10px;border-radius:15px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:650;color:var(--ink)}',
+      '.hgi .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c,var(--accent)) 14%,var(--surface));color:var(--c,var(--accent))}.hgi svg{width:21px;height:21px}',
+      '.hdz{display:flex;align-items:center;gap:12px;padding:10px}.hdz>b{font-weight:600;flex:none}.sws{display:flex;gap:9px;flex-wrap:wrap;margin-left:auto;justify-content:flex-end}',
+      '.sws button{width:28px;height:28px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}.sws button.on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}',
+      /* Fluid page: the PSX button in PeopleSoft's header; the PSX top bar only appears for search */
+      '.app.phone.fluid:not(.psearch) .top{display:none!important}',
+      '.pfab{position:fixed;top:9px;right:7px;width:36px;height:36px;z-index:31;border-radius:10px;display:grid;place-items:center}.pfab .bmk{width:32px;height:32px;margin:0}',
+      '@keyframes pfw{from{transform:translateX(28px);opacity:0}}@keyframes pbw{from{transform:translateX(-28px);opacity:0}}@keyframes pin{from{transform:translateY(18px);opacity:0}}@keyframes psu{from{transform:translateY(48px);opacity:.3}}',
+      '@media (prefers-reduced-motion:reduce){.pn.on,.pnb.fwd,.pnb.bwd,' + P + '#qab,.hub{animation:none}}'
+    ].join('\n');
+    root.appendChild(st);
+
+    /* classic page: the phone lays it out 980 pixels wide and shows it zoomed out; the PSX layer is drawn at the phone's
+       own size by scaling it up by the same amount */
+    if (CLASSIC && CFG.phoneZoom > 1) {
+      var Z = CFG.phoneZoom, host = A.host;
+      var fit = function () { host.style.inset = 'auto'; host.style.left = '0'; host.style.top = '0'; host.style.width = (window.innerWidth / Z) + 'px'; host.style.height = (window.innerHeight / Z) + 'px'; host.style.transform = 'scale(' + Z + ')'; host.style.transformOrigin = '0 0'; };
+      fit(); window.addEventListener('resize', fit);
+    }
+
+    var scrim = document.createElement('div'); scrim.className = 'pscrim hit'; app.appendChild(scrim);
+    var hub = document.createElement('div'); hub.className = 'pop hub hit'; hub.setAttribute('role', 'dialog'); hub.setAttribute('aria-label', 'PSX menu'); app.appendChild(hub);
+    var pn = document.createElement('div'); pn.className = 'pn hit'; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Navigator');
+    pn.innerHTML = '<div class="pnh" id="pnh"></div><div class="pnb" id="pnb"></div>'; app.appendChild(pn);
+    var qab = $('qab'), pal = $('pal'), q = $('q'), bar = root.querySelector('.bar'), acts = root.querySelector('.acts');
+
+    /* search button in the bar, Cancel for the full-screen search */
+    var psb = document.createElement('button'); psb.className = 'ib psb'; psb.id = 'bPhoneSearch'; psb.setAttribute('aria-label', 'Search'); psb.innerHTML = ICON.search;
+    acts.insertBefore(psb, acts.firstChild);
+    var pcan = document.createElement('button'); pcan.className = 'pcan'; pcan.type = 'button'; pcan.textContent = 'Cancel'; bar.appendChild(pcan);
+    psb.addEventListener('click', function (e) { e.stopPropagation(); openSearch(); });
+    pcan.addEventListener('click', function () { closeSearch(); });
+    function openSearch() { closeNav(); closeHub(); A.closeQab(); app.classList.add('psearch'); sync(); q.value = ''; q.focus(); }
+    function closeSearch() { if (!app.classList.contains('psearch')) return; app.classList.remove('psearch'); A.closePal(); q.blur(); sync(); }
+    new MutationObserver(function () { if (!pal.classList.contains('on') && app.classList.contains('psearch') && root.activeElement !== q) { app.classList.remove('psearch'); sync(); } }).observe(pal, { attributes: true, attributeFilter: ['class'] });
+
+    /* the dark layer behind a sheet */
+    /* On Fluid and classic pages the PSX layer sits below PeopleSoft's pop-ups and footer bar (z-index 200); while a
+       sheet, the Navigator or the search is open it comes to the front, and goes back when they close. */
+    var baseZ = A.host.style.zIndex;
+    function sync() {
+      var sheet = hub.classList.contains('on') || qab.classList.contains('on');
+      scrim.classList.toggle('on', sheet);
+      if (!HOME) A.host.style.zIndex = sheet || pn.classList.contains('on') || app.classList.contains('psearch') ? '2147483000' : baseZ;
+    }
+    new MutationObserver(sync).observe(qab, { attributes: true, attributeFilter: ['class'] });
+    scrim.addEventListener('click', function (e) { e.stopPropagation(); closeHub(); A.closeQab(); sync(); });
+
+    /* ---------- Navigator ---------- */
+    var nav = { stack: [], q: '' };
+    function cur() { return nav.stack[nav.stack.length - 1]; }
+    function areaOf(n) { var x = n; while (x && x._parent && x._parent !== A.NAV) x = x._parent; return A.L1.indexOf(x); }
+    function cvar(i) { return 'var(--c' + ((i < 0 ? 0 : i) % 6 + 1) + ',var(--accent))'; }
+    function count(n) {
+      if (n.truncated && !n.children.length) return 'Tap to open';
+      var s = A.stats(n); return fmt(s.pages) + (s.partial ? '+' : '') + (s.pages === 1 ? ' page' : ' pages') + (s.folders ? ' · ' + fmt(s.folders) + (s.folders === 1 ? ' folder' : ' folders') : '');
+    }
+    function pageRow(c, sub) { return '<a class="pnr" href="' + esc(ORIGIN + c.url) + '"><span class="pni pgi">' + ICON.page + '</span><span class="pntx"><b>' + (c.html || esc(c.label)) + '</b>' + (sub ? '<i>' + esc(sub) + '</i>' : '') + '</span></a>'; }
+    function folderRow(f, attr, ci) { return '<button class="pnr" ' + attr + '><span class="pni" style="--c:' + cvar(ci) + '">' + ICON.folder + '</span><span class="pntx"><b>' + esc(f.label) + '</b><i>' + esc(count(f)) + '</i></span>' + ICON.chev + '</button>'; }
+    /* Navigator styles (the first screen differs; folders and pages below it are the same):
+         list   : the areas as a list, one level at a time
+         grid   : "For you" (the pages this person opens most, favorites, recent) and the areas as tiles with icons (default)
+         search : search first, with suggested words; the areas below as a short list
+         tree   : the areas open in place, like a file tree, without leaving the screen
+       phoneNav in PSX_CONFIG_JS is the style for users who have not picked one; they can change it in the PSX menu (kept in
+       this browser). showSwitchers: false fixes it (and the design) for everyone and takes both out of the menu. */
+    var STYLES = [['list', 'List'], ['grid', 'Grid'], ['search', 'Search'], ['tree', 'Tree']];
+    function navStyle() {
+      var C = CFG.config || {}, def = /^(list|grid|search|tree)$/.test(C.phoneNav || '') ? C.phoneNav : 'grid', v = '';
+      if (C.showSwitchers !== false) try { v = localStorage.getItem('psx-pnav') || ''; } catch (e) { }
+      return /^(list|grid|search|tree)$/.test(v) ? v : def;
+    }
+    function svg(d) { return '<svg viewBox="0 0 24 24">' + d + '</svg>'; }
+    var AI = {
+      user: ICON.user, clock: ICON.clock, heart: ICON.heart, page: ICON.page,
+      people: svg('<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 4.5a3.3 3.3 0 0 1 0 6.4M18 14.5c1.8.6 3 2.4 3.4 5"/>'),
+      money: svg('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>'),
+      brief: svg('<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17"/>'),
+      cap: svg('<path d="m2.5 9.5 9.5-5 9.5 5-9.5 5zM6.5 11.6V16c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4v-4.4M21.5 9.5v5"/>'),
+      gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'),
+      chart: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+      shield: svg('<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2 2 4-4"/>'),
+      link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+      building: svg('<path d="M4 20.5V5.5l8-2v17M12 8.5l8 2.5v9.5M2.5 20.5h19M7 9h2M7 12.5h2M7 16h2M15 13.5h2M15 17h2"/>'),
+      globe: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.5 5.2 3.5 8.5s-1.1 6.2-3.5 8.5c-2.4-2.3-3.5-5.2-3.5-8.5s1.1-6.2 3.5-8.5Z"/>')
+    };
+    /* an icon for an area from its name; anything else keeps the folder */
+    var AREA_RX = [[/manager/i, 'people'], [/self.?service/i, 'user'], [/recruit|talent|onboard|candidate/i, 'brief'], [/payroll|compensation|salary|stock|budget|commit|pay\b|expense|financ/i, 'money'],
+      [/benefit|pension|health|savings|wellness/i, 'heart'], [/time|absence|leave|schedul/i, 'clock'], [/learn|training|career|develop|competenc|profile|performance/i, 'cap'],
+      [/security|safety|privacy|audit|complian/i, 'shield'], [/integrat|fusion|interface|connect/i, 'link'], [/report|analytic|insight|query|dashboard|monitor/i, 'chart'],
+      [/workforce|employee|person|organi[sz]ation|labor relat/i, 'people'], [/global|international|country/i, 'globe'], [/company|government|campus/i, 'building'],
+      [/set ?up|peopletools|enterprise comp|configur|tools|administ|system/i, 'gear']];
+    function areaIcon(f) { for (var i = 0; i < AREA_RX.length; i++) if (AREA_RX[i][0].test(f.label)) return AI[AREA_RX[i][1]]; return ICON.folder; }
+    /* For you: favorites, recently visited and the pages opened most (counted in this browser by psx-usage.js) */
+    var PSITE = (/^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\//.exec(location.pathname) || [0, 'ps'])[1];
+    function forYou(max) {
+      var counts = {}, out = [], seen = {}, idx = A.index();
+      try {
+        var u = JSON.parse(localStorage.getItem('psx-usage:' + PSITE) || 'null');
+        if (u && u.days) Object.keys(u.days).forEach(function (d) { var x = u.days[d]; for (var k in x) if (k.indexOf('page\t') === 0) counts[k.slice(5)] = (counts[k.slice(5)] || 0) + x[k]; });
+      } catch (e) { }
+      function add(it, fav, rec) {
+        if (!it || !it.url || seen[it.url]) return; seen[it.url] = 1;
+        var n = counts[it.label] || 0;
+        out.push({ label: it.label, url: it.url, fav: fav, n: n, score: n * 10 + (fav ? 6 : 0) + (rec >= 0 ? 5 - rec / 2 : 0),
+          why: n ? 'Opened ' + fmt(n) + (n === 1 ? ' time' : ' times') + (fav ? ' · Favorite' : '') : fav ? 'Favorite' : 'Recently visited' });
+      }
+      (A.state.favs || []).forEach(function (f) { add(f, true, -1); });
+      (A.state.recents || []).forEach(function (r, i) { add(r, false, i); });
+      Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 12).forEach(function (l) { for (var i = 0; i < idx.length; i++) if (idx[i].label === l) { add(idx[i], false, -1); break; } });
+      return out.sort(function (a, b) { return b.score - a.score; }).slice(0, max);
+    }
+    function forYouHtml(max) {
+      var f = forYou(max); if (!f.length) return '';
+      return '<div class="pnl">For you</div><div class="pg">' + f.map(function (it) {
+        return '<a class="pnr" href="' + esc(ORIGIN + it.url) + '"><span class="pni" style="--c:' + (it.fav ? 'var(--c2,var(--accent))' : it.n ? 'var(--c4,var(--accent))' : 'var(--c3,var(--accent))') + '">' + (it.fav ? ICON.heart : it.n ? ICON.bolt : ICON.clock) + '</span><span class="pntx"><b>' + esc(it.label) + '</b><i>' + esc(it.why) + '</i></span></a>';
+      }).join('') + '</div>';
+    }
+    function recentChips() {
+      var rec = (A.state.recents || []).slice(0, 8);
+      return rec.length ? '<div class="pnl">Recently visited</div><div class="pnrec">' + rec.map(function (it) { return '<a class="prc" href="' + esc(ORIGIN + it.url) + '">' + ICON.clock + '<span>' + esc(it.label) + '</span></a>'; }).join('') + '</div>' : '';
+    }
+    function personal() { return A.L1LINKS.length ? '<div class="pnl">Personal</div><div class="pg">' + A.L1LINKS.map(function (c) { return pageRow(c); }).join('') + '</div>' : ''; }
+    var SUGGEST = ['Payslip', 'Paycheck', 'Absence', 'Time', 'Benefits', 'Address', 'Direct deposit', 'Job data', 'Department', 'User profiles', 'Process monitor', 'Learning', 'Expenses', 'Performance', 'Personal details', 'Org chart'];
+    var TID = [], tOpen = {};
+    function tid(n) { if (n._ptid == null) { n._ptid = TID.length; TID.push(n); } return n._ptid; }
+    function treeRows(n, d) {
+      var kids = d === 0 ? A.L1 : n.children, ai = d === 0 ? -1 : areaOf(n), h = '';
+      if (d > 0 && !kids.length) return '<div class="ptr ld" style="--d:' + d + '">' + (n.truncated || n._loading ? 'Loading…' : 'Nothing to open here.') + '</div>';
+      kids.forEach(function (c, i) {
+        if (c.kind === 'folder') {
+          var id = tid(c), open = !!tOpen[id];
+          h += '<button class="ptr' + (open ? ' open' : '') + '" data-ptk="' + id + '" style="--d:' + d + '" aria-expanded="' + open + '">' + ICON.chev.replace('<svg', '<svg class="tcv"') +
+            '<span class="pni' + (d ? ' sm' : '') + '" style="--c:' + cvar(d === 0 ? i : ai) + '">' + (d ? ICON.folder : areaIcon(c)) + '</span><span class="pntx"><b>' + esc(c.label) + '</b></span><em class="cnt">' + fmt(A.stats(c).pages) + '</em></button>';
+          if (open) {
+            h += treeRows(c, d + 1);
+            if (!c.children.length || c.truncated) A.ensureLoaded(c).then(function () { if (tOpen[id] && pn.classList.contains('on') && !nav.stack.length && !nav.q) renderBody(0); });
+          }
+        } else if (d > 0) h += '<a class="ptr pg2" href="' + esc(ORIGIN + c.url) + '" style="--d:' + d + '"><span class="tsp"></span><span class="pni sm pgi">' + ICON.page + '</span><span class="pntx"><b>' + esc(c.label) + '</b></span></a>';
+      });
+      return h;
+    }
+    function top0() {
+      var st = navStyle(), h = '';
+      if (st === 'grid') {
+        h += forYouHtml(5) + '<div class="pnl">Areas<span>' + fmt(A.L1.length) + '</span></div><div class="agrid">' + A.L1.map(function (f, i) {
+          var x = A.stats(f); return '<button class="agt" data-pnl1="' + i + '"><span class="pni" style="--c:' + cvar(i) + '">' + areaIcon(f) + '</span><b>' + esc(f.label) + '</b><i>' + fmt(x.pages) + (x.partial ? '+' : '') + ' pages</i></button>';
+        }).join('') + '</div>';
+      } else if (st === 'search') {
+        var idx = A.index(), sg = SUGGEST.filter(function (w) { return A.search(w, idx, 1).length; }).slice(0, 10);
+        if (sg.length) h += '<div class="pnl">Try</div><div class="sgs">' + sg.map(function (w) { return '<button class="sg" data-psg="' + esc(w) + '">' + ICON.search + esc(w) + '</button>'; }).join('') + '</div>';
+        h += forYouHtml(4) + '<div class="pnl">Browse by area</div><div class="pg">' + A.L1.map(function (f, i) {
+          return '<button class="pnr slim" data-pnl1="' + i + '"><span class="pni sm" style="--c:' + cvar(i) + '">' + areaIcon(f) + '</span><span class="pntx"><b>' + esc(f.label) + '</b></span><em class="cnt">' + fmt(A.stats(f).pages) + '</em>' + ICON.chev + '</button>';
+        }).join('') + '</div>';
+      } else if (st === 'tree') {
+        h += recentChips() + '<div class="pnl">Areas<span>' + fmt(A.L1.length) + '</span></div><div class="pg">' + treeRows(A.NAV, 0) + '</div>';
+      } else {
+        h += recentChips() + '<div class="pnl">Areas<span>' + fmt(A.L1.length) + '</span></div><div class="pg">' + A.L1.map(function (f, i) { return folderRow(f, 'data-pnl1="' + i + '"', i); }).join('') + '</div>';
+      }
+      return h + personal();
+    }
+    function renderHead() {
+      var t = cur(), chev = ICON.chev, big = !t && navStyle() === 'search';
+      $('pnh').className = 'pnh' + (big ? ' big' : '');
+      $('pnh').innerHTML = '<div class="pnr1">' + (t ? '<button class="pnx" data-pnup="1" aria-label="Back">' + BACK + '</button>' : '') +
+        '<div class="pnt1"><b>' + esc(t ? t.label : big ? 'Find a page' : 'Navigator') + '</b><i>' + (t ? esc(count(t)) : big ? 'Search ' + fmt(A.index().length) + ' pages, or browse by area' : fmt(A.index().length) + ' pages in ' + fmt(A.L1.length) + ' areas') + '</i></div>' +
+        '<button class="pnx" data-pnclose="1" aria-label="Close Navigator">' + X + '</button></div>' +
+        (t ? '<div class="pncr"><button data-pnlvl="-1">All areas</button>' + nav.stack.slice(0, -1).map(function (n, i) { return chev + '<button data-pnlvl="' + i + '">' + esc(n.label) + '</button>'; }).join('') + '</div>' : '') +
+        '<label class="pns">' + ICON.search + '<input id="pnq" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="' + esc(t ? 'Search in ' + t.label : big ? 'What do you want to do?' : 'Search all pages') + '" aria-label="Search the Navigator"></label>';
+      $('pnq').value = nav.q;
+    }
+    function renderBody(dir) {
+      var t = cur(), s = nav.q.trim(), h = '', b = $('pnb');
+      if (s) {
+        var pre = t ? (t._path || []).concat(t.label) : [];
+        var pool = pre.length ? A.index().filter(function (it) { for (var i = 0; i < pre.length; i++) if (it.path[i] !== pre[i]) return false; return true; }) : A.index();
+        var res = A.search(s, pool, 60);
+        h = res.length ? '<div class="pnl">' + (res.total > res.length ? 'Best ' + res.length + ' of ' + fmt(res.total) : fmt(res.total)) + (res.total === 1 ? ' match' : ' matches') + '</div><div class="pg">' + res.map(function (it) {
+          var p = it.path.slice(pre.length); return pageRow({ url: it.url, html: A.mark(it.label, s) }, p.length ? p.join('  ›  ') : t ? t.label : 'Personal');
+        }).join('') + '</div>' : '<div class="pne">No pages match “' + esc(s) + '”' + (t ? ' in ' + esc(t.label) : '') + '.</div>';
+      } else if (!t) {
+        h = top0();
+      } else {
+        var kids = t.children, ai = areaOf(t), folders = kids.filter(function (c) { return c.kind === 'folder'; }), pages = kids.filter(function (c) { return c.kind !== 'folder'; });
+        if (folders.length) h += '<div class="pnl">Folders<span>' + folders.length + '</span></div><div class="pg">' + folders.map(function (f) { return folderRow(f, 'data-pnf="' + kids.indexOf(f) + '"', ai); }).join('') + '</div>';
+        if (pages.length) h += '<div class="pnl">Pages<span>' + pages.length + '</span></div><div class="pg">' + pages.map(function (c) { return pageRow(c); }).join('') + '</div>';
+        if (!kids.length) h = '<div class="pne">' + (t.truncated || t._loading ? 'Loading…' : 'Nothing to open here.') + '</div>';
+        if (!kids.length || t.truncated) A.ensureLoaded(t).then(function () { if (cur() === t && pn.classList.contains('on')) { renderHead(); renderBody(0); } });
+      }
+      b.innerHTML = h;
+      if (dir) { b.classList.remove('fwd', 'bwd'); void b.offsetWidth; b.classList.add(dir > 0 ? 'fwd' : 'bwd'); b.scrollTop = 0; }
+    }
+    function go(stack, dir) { nav.stack = stack; nav.q = ''; renderHead(); renderBody(dir); }
+    function openNav(node) {
+      closeHub(); A.closeQab(); closeSearch(); A.loadData();
+      var chain = []; for (var x = node; x && x !== A.NAV; x = x._parent) chain.unshift(x);
+      pn.classList.add('on'); sync(); tab('nav'); go(chain, 0);
+      if (!chain.length && navStyle() === 'search') $('pnq').focus(); /* search first: the keyboard comes up at once */
+    }
+    function closeNav() { if (!pn.classList.contains('on')) return; pn.classList.remove('on'); sync(); tab('home'); }
+    pn.addEventListener('click', function (e) {
+      var g = function (a) { return e.target.closest('[' + a + ']'); }, b;
+      if (g('data-pnclose')) closeNav();
+      else if (g('data-pnup')) go(nav.stack.slice(0, -1), -1);
+      else if ((b = g('data-pnlvl'))) go(nav.stack.slice(0, +b.getAttribute('data-pnlvl') + 1), -1);
+      else if ((b = g('data-pnl1'))) go([A.L1[+b.getAttribute('data-pnl1')]], 1);
+      else if ((b = g('data-pnf'))) go(nav.stack.concat(cur().children[+b.getAttribute('data-pnf')]), 1);
+      else if ((b = g('data-ptk'))) { var k = +b.getAttribute('data-ptk'); tOpen[k] = !tOpen[k]; renderBody(0); }
+      else if ((b = g('data-psg'))) { nav.q = b.getAttribute('data-psg'); $('pnq').value = nav.q; renderBody(0); }
+      else return;
+      e.stopPropagation();
+    });
+    pn.addEventListener('input', function (e) { if (e.target.id === 'pnq') { nav.q = e.target.value; renderBody(0); } });
+    pn.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'pnq') { var a = $('pnb').querySelector('a.pnr'); if (a && nav.q.trim()) a.click(); } });
+    /* every way into the Navigator (buttons, cards, "Browse by area") opens this one on a phone */
+    var setOverride = function () { A.navOverride = function () { openNav(); return true; }; };
+    setOverride(); setTimeout(setOverride, 400);
+    app.addEventListener('click', function (e) { var a = e.target.closest('[data-area]'); if (a) { e.stopImmediatePropagation(); openNav(A.L1[+a.getAttribute('data-area')]); } }, true);
+
+    /* ---------- PSX menu (the P button on Fluid pages, the account button elsewhere) ---------- */
+    var SW = { royal: '#1557D6', classic: '#0A6C7C', aurora: 'linear-gradient(135deg,#4A3BD0,#E0569B)', ocean: 'linear-gradient(135deg,#0A2A5E,#27B6C9)', sunrise: 'linear-gradient(135deg,#E2552B,#F2C230)', forest: 'linear-gradient(135deg,#0F5132,#7CC24B)', midnight: 'linear-gradient(135deg,#0E1320,#5B3BC4)', custom: (CFG.customTheme && CFG.customTheme.accent) || '#1557D6' };
+    function hubHtml() {
+      var U = CFG.user || {}, name = String(U.name || U.id || '').trim(), n = A.state.notif, ini = ($('bUser').textContent || '').trim();
+      var h = '<div class="hu"><span class="hav2">' + (esc(ini) || ICON.user) + '</span><div><b>' + esc(name || 'Signed in') + '</b>' + (U.id && U.id !== name ? '<i>' + esc(U.id) + '</i>' : '') + '</div><button class="pnx" data-hclose="1" aria-label="Close">' + X + '</button></div>';
+      h += '<button class="hsr" data-hsearch="1">' + ICON.search + '<span>Search pages, tasks and workspaces</span></button>';
+      if (!HOME) h += '<div class="hg">' +
+        '<a class="hgi" href="' + esc(A.homepage) + '"><span class="ic" style="--c:var(--c1)">' + ICON.home + '</span>Home</a>' +
+        '<button class="hgi" data-hnav="1"><span class="ic" style="--c:var(--c5)">' + ICON.layers + '</span>Navigator</button>' +
+        '<button class="hgi" data-side="rec"><span class="ic" style="--c:var(--c3)">' + ICON.clock + '</span>Recent</button>' +
+        '<button class="hgi" data-side="fav"><span class="ic" style="--c:var(--c2)">' + ICON.heart + '</span>Favorites</button></div>';
+      h += '<button class="pr" data-side="bell"><span class="pi">' + ICON.bell + '</span><div><b>Notifications</b><i>' + (n == null ? 'Tap to check' : n ? fmt(n) + ' new' : 'All caught up') + '</i></div></button>';
+      var PICK = !CFG.config || CFG.config.showSwitchers !== false; /* false: the site fixed the design and Navigator style */
+      if (PICK && HOME && A.themes && A.setTheme) h += '<div class="hdz"><b>Design</b><div class="sws">' + A.themes().map(function (t) {
+        return '<button data-htheme="' + esc(t.id) + '"' + (t.id === A.currentTheme() ? ' class="on"' : '') + ' style="--sw:' + esc(SW[t.id] || '#888') + '" aria-label="' + esc(t.label) + '" title="' + esc(t.label) + '"></button>';
+      }).join('') + '</div></div>';
+      if (PICK) h += '<div class="hdz"><b>Navigator</b><div class="seg2">' + STYLES.map(function (x) { return '<button data-hpnav="' + x[0] + '"' + (x[0] === navStyle() ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div></div>';
+      if (A.install) h += A.install.row(); /* Add PSX to home screen (psx-install.js) */
+      h += HOME ? '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered homepage</b><i>Personalize, preferences and live tiles</i></div></button>'
+        : '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered header</b><i>This page as PeopleSoft shows it</i></div></button>' +
+          '<button class="pr" data-act="shelloff"><span class="pi">' + ICON.page + '</span><div><b>Switch off the new page design</b><i>Pages go back to the delivered look</i></div></button>';
+      h += '<a class="pr" data-act="signout" href="' + esc(ORIGIN + A.logout) + '"><span class="pi">' + ICON.out + '</span><div><b>Sign out</b></div></a>';
+      return h + (CFG.build ? '<div class="ver">PSX ' + esc(CFG.build) + '</div>' : '');
+    }
+    function openHub() { closeNav(); closeSearch(); A.closeQab(); hub.innerHTML = hubHtml(); hub.classList.add('on'); sync(); A.loadData(); }
+    function closeHub() { if (!hub.classList.contains('on')) return; hub.classList.remove('on'); sync(); }
+    hub.addEventListener('click', function (e) {
+      var g = function (a) { return e.target.closest('[' + a + ']'); }, b;
+      if (g('data-hclose')) { closeHub(); e.stopPropagation(); }
+      else if (g('data-hsearch')) { e.stopPropagation(); openSearch(); }
+      else if (g('data-hnav')) { e.stopPropagation(); openNav(); }
+      else if ((b = g('data-hpnav'))) { e.stopPropagation(); try { localStorage.setItem('psx-pnav', b.getAttribute('data-hpnav')); } catch (x) { } hub.innerHTML = hubHtml(); }
+      else if ((b = g('data-htheme'))) { e.stopPropagation(); A.setTheme(b.getAttribute('data-htheme'), true); hub.innerHTML = hubHtml(); }
+      else if (g('data-side') || g('data-act')) closeHub(); /* the list or action itself is opened by psx.js */
+    });
+    $('bUser').addEventListener('click', function (e) { e.stopImmediatePropagation(); hub.classList.contains('on') ? closeHub() : openHub(); }, true);
+    if (FLUID) {
+      var pf = document.createElement('button'); pf.className = 'pfab hit'; pf.id = 'psx-pbtn'; pf.setAttribute('aria-label', 'PSX menu: search, Navigator, Home'); pf.title = 'PSX menu'; pf.innerHTML = PMARK;
+      pf.addEventListener('click', function (e) { e.stopPropagation(); hub.classList.contains('on') ? closeHub() : openHub(); });
+      app.appendChild(pf);
+    }
+
+    /* ---------- tab bar (homepage) ---------- */
+    var tbar = null;
+    function tab(k) { if (tbar) [].forEach.call(tbar.querySelectorAll('.ptab'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === k); }); }
+    if (HOME) {
+      tbar = document.createElement('nav'); tbar.className = 'tabbar'; tbar.setAttribute('aria-label', 'PSX');
+      tbar.innerHTML = '<button class="ptab on" data-tab="home">' + ICON.home + '<span>Home</span></button>' +
+        '<button class="ptab" data-tab="search">' + ICON.search + '<span>Search</span></button>' +
+        '<button class="ptab tnav" data-tab="nav" aria-haspopup="dialog"><span class="ptabi">' + ICON.layers + '</span><span>Navigator</span></button>' +
+        '<button class="ptab" data-tab="fav" data-side="fav">' + ICON.heart + '<span>Favorites</span></button>' +
+        '<button class="ptab" data-tab="rec" data-side="rec">' + ICON.clock + '<span>Recent</span></button>';
+      app.appendChild(tbar);
+      tbar.addEventListener('click', function (e) {
+        var b = e.target.closest('.ptab'); if (!b) return;
+        var k = b.getAttribute('data-tab');
+        if (k === 'home') { e.stopPropagation(); closeNav(); closeHub(); closeSearch(); A.closeQab(); app.scrollTo({ top: 0, behavior: 'smooth' }); }
+        else if (k === 'search') { e.stopPropagation(); openSearch(); }
+        else if (k === 'nav') { e.stopPropagation(); pn.classList.contains('on') ? closeNav() : openNav(); }
+        else { closeNav(); closeHub(); closeSearch(); } /* Favorites / Recent: psx.js opens the list (data-side) */
+      });
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (pn.classList.contains('on')) { if (nav.stack.length) go(nav.stack.slice(0, -1), -1); else closeNav(); }
+      closeHub(); closeSearch();
+    });
+    A.onData(function () {
+      if (hub.classList.contains('on')) hub.innerHTML = hubHtml();
+      if (pn.classList.contains('on') && !nav.stack.length && !nav.q) renderBody(0);
+    });
+    A.openPhoneNav = openNav; A.openPhoneMenu = openHub; A.openPhoneSearch = openSearch;
+    window.__PSX_PHONE_READY__ = true;
+  }
+  boot();
+})();
+
+/* psx-install.js : PSX as an app on the home screen (phones) or in its own window (Chrome and Edge on a computer).
+   Needs the files in web/app/ on the web server (docs/deploy/APP.md) and installable: true in PSX_CONFIG_JS; does
+   nothing without them.
+     - Android (Chrome, Edge, Samsung Internet) and Chrome or Edge on a computer: PSX's own Install button opens the
+       browser's install dialog (the browser's beforeinstallprompt event, kept here until the button is used)
+     - iPhone and iPad: no website can install itself there, so PSX shows the steps (Share, Add to Home Screen)
+     - where it is offered: a card on the phone homepage (until "Not now", then again after 30 days) and a line in the
+       PSX menu (phone) or the account menu (computer, only when the browser can install)
+     - opened from the icon (the app window): nothing is offered
+   The app is the same PeopleSoft: the icon opens /psx/start.html, which goes on to the PeopleSoft homepage (or sign-in).
+   appOffline: true also registers /psx-sw.js, which shows a PSX page instead of the browser's error when the app is
+   opened without a connection; it keeps nothing, every page still comes from the server. */
+(function () {
+  var CFG = window.__PSX_CFG__ || {}, CONF = CFG.config || {};
+  if (!CONF.installable || window.top !== window || window.__PSX_INSTALL__) return;
+  window.__PSX_INSTALL__ = true;
+  var DIR = '/psx/', SW = '/psx-sw.js', LATER = 'psx-app-later', MONTH = 30 * 86400000;
+  var mm = function (q) { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
+  var STANDALONE = mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || mm('(display-mode: minimal-ui)') || navigator.standalone === true;
+  var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var ev = null, done = false, A = null;
+
+  /* the page head: the app description (manifest), the icon for iPhone, and the app window settings */
+  function tag(name, attrs) {
+    var sel = name + Object.keys(attrs).filter(function (k) { return k === 'rel' || k === 'name'; }).map(function (k) { return '[' + k + '="' + attrs[k] + '"]'; }).join('');
+    var el = document.head.querySelector(sel) || document.head.appendChild(document.createElement(name));
+    Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    return el;
+  }
+  var brand = String(CONF.brand || 'PSX').slice(0, 12);
+  tag('link', { rel: 'manifest', href: DIR + 'manifest.json' });
+  tag('link', { rel: 'apple-touch-icon', href: DIR + 'apple-touch-icon.png' });
+  tag('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' });
+  tag('meta', { name: 'mobile-web-app-capable', content: 'yes' });
+  tag('meta', { name: 'apple-mobile-web-app-title', content: brand });
+
+  /* where the icon opens: the homepage of this site (start.html reads it; signed out, PeopleSoft asks to sign in first) */
+  var SM = /^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\//.exec(location.pathname);
+  if (SM) try { localStorage.setItem('psx-start', '/psp/' + SM[1] + '/?cmd=start'); } catch (e) { }
+  if (STANDALONE) try { localStorage.setItem('psx-app-used', '1'); } catch (e) { }
+
+  /* the browser's install offer: kept for PSX's own button (and the browser's own small bar is not shown) */
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ev = e; refresh(); });
+  window.addEventListener('appinstalled', function () { ev = null; done = true; refresh(); say(brand + ' is on your home screen'); });
+
+  /* offline page (optional); appOffline: false takes a service worker registered before away again */
+  if ('serviceWorker' in navigator) {
+    var reg = function () {
+      if (CONF.appOffline) navigator.serviceWorker.register(SW, { scope: '/' }).then(function () { try { localStorage.setItem('psx-sw', '1'); } catch (e) { } }, function () { });
+      else if (localStorage.getItem('psx-sw')) navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { if (r.active && /\/psx-sw\.js$/.test(r.active.scriptURL)) r.unregister(); }); try { localStorage.removeItem('psx-sw'); } catch (e) { }
+      });
+    };
+    try { document.readyState === 'complete' ? setTimeout(reg, 1500) : window.addEventListener('load', function () { setTimeout(reg, 1500); }); } catch (e) { }
+  }
+
+  function later() { try { return Date.now() - (+localStorage.getItem(LATER) || 0) < MONTH; } catch (e) { return false; } }
+  function canPrompt() { return !!ev && !done; }
+  /* on the menu: phones always (the steps, if the browser has no offer); computers only when the browser can install */
+  function offered() { return !STANDALONE && !done && (canPrompt() || (A && A.phone)); }
+  function bannerShown() { return !STANDALONE && !done && A && A.phone && !A.lite && (canPrompt() || IOS) && !later(); }
+
+  function svg(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; }
+  var MARK = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--accent)" stroke="none"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27.5" cy="28" r="2.6" fill="#fff" stroke="none"/></svg>';
+  var I = {
+    add: svg('<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 8.5v6M9 11.5h6"/></g>'),
+    share: svg('<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10H16"/></g>'),
+    plus: svg('<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></g>'),
+    more: svg('<g fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></g>'),
+    dots: svg('<g fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></g>'),
+    check: svg('<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>')
+  };
+
+  function boot() {
+    A = window.__PSX_API__;
+    if (!A || !window.__PSX_READY__ || !A.hooks) return setTimeout(boot, 80);
+    var root = A.root, app = root.getElementById('app'), esc = A.esc;
+    var css = document.createElement('style');
+    css.textContent = [
+      '.appban{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}',
+      '.appban>svg{width:44px;height:44px;flex:none;filter:drop-shadow(0 4px 10px rgba(12,24,48,.2))}',
+      '.appban .abt{flex:1;min-width:0}.appban b{display:block;font-size:15px;font-weight:650;color:var(--ink)}.appban i{display:block;font-style:normal;font-size:13px;color:var(--muted);margin-top:2px}',
+      '.appban .abb{display:flex;flex-direction:column;gap:6px;flex:none}',
+      '.apb{border:0;border-radius:999px;padding:9px 16px;font:inherit;font-size:14px;font-weight:650;cursor:pointer;background:var(--accent);color:#fff;white-space:nowrap}',
+      '.apb.q{background:transparent;color:var(--muted);font-weight:550;padding:4px 10px}',
+      '.apsc{display:none;position:fixed;inset:0;background:rgba(8,14,30,.42);z-index:90}.apsc.on{display:block}',
+      '.apg{display:none;position:fixed;z-index:91;background:var(--surface);color:var(--ink);box-shadow:0 -18px 48px rgba(8,16,40,.28)}.apg.on{display:block}',
+      '.app.phone .apg{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;padding:8px 20px calc(20px + env(safe-area-inset-bottom));animation:apu .22s ease}',
+      '.app.phone .apg:before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line2,var(--line));margin:0 auto 12px}',
+      '.app:not(.phone) .apg{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));border-radius:20px;padding:22px}',
+      '.apg .agh{display:flex;align-items:center;gap:12px;margin-bottom:14px}.apg .agh>svg{width:44px;height:44px;flex:none}.apg h3{margin:0;font-size:18px;font-weight:700}.apg .agh p{margin:2px 0 0;color:var(--muted);font-size:13px}',
+      '.apg ol{list-style:none;margin:0 0 18px;padding:0;counter-reset:s}.apg li{counter-increment:s;display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.35}',
+      '.apg li:before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink,var(--accent));font-weight:700;font-size:13px}',
+      '.apg li .k{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--bg);color:var(--accent);flex:none;margin-left:auto}.apg li .k svg{width:20px;height:20px}',
+      '.apg li small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}',
+      '.apg .apb{width:100%;padding:12px}',
+      '@keyframes apu{from{transform:translateY(100%)}to{transform:none}}@media (prefers-reduced-motion:reduce){.app.phone .apg{animation:none}}'
+    ].join('');
+    root.appendChild(css);
+    var scrim = document.createElement('div'); scrim.className = 'apsc hit';
+    var sheet = document.createElement('div'); sheet.className = 'apg hit'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Add ' + brand + ' to your home screen');
+    app.appendChild(scrim); app.appendChild(sheet);
+
+    /* the theme colour of the phone's status bar and the app window: the top bar of the user's design */
+    var TOP = { royal: '#0B1638', classic: '#FFFFFF', aurora: '#34299C', ocean: '#0A2A5E', sunrise: '#FFFFFF', forest: '#0C3D26', midnight: '#0B101B' };
+    function paintTop() {
+      var t = A.currentTheme ? A.currentTheme() : 'royal', c = TOP[t] || (CFG.customTheme && CFG.customTheme.top) || '#0B1638';
+      tag('meta', { name: 'theme-color', content: c });
+      tag('meta', { name: 'apple-mobile-web-app-status-bar-style', content: /^#fff/i.test(c) ? 'default' : 'black' });
+    }
+    (function wait() { if (!window.__PSX_THEMES_READY__) return setTimeout(wait, 100); paintTop(); if (A.setTheme && !A.setTheme.__app) { var st = A.setTheme; A.setTheme = function () { var r = st.apply(this, arguments); paintTop(); return r; }; A.setTheme.__app = true; } })();
+
+    var baseZ = null;
+    function raise(on) { /* Fluid and classic pages: PeopleSoft's own footer must not cover the sheet */
+      if (A.lite) { if (on) { if (baseZ === null) baseZ = A.host.style.zIndex; A.host.style.zIndex = '2147483000'; } else if (baseZ !== null) { A.host.style.zIndex = baseZ; baseZ = null; } }
+    }
+    function guideHtml() {
+      var head = '<div class="agh">' + MARK + '<div><h3>Add ' + esc(brand) + ' to your home screen</h3><p>It opens full screen, like an app</p></div></div>';
+      if (IOS) return head + '<ol>' +
+        '<li><div>Tap <b>Share</b> in Safari<small>At the bottom of the screen. On newer iPhones, tap ••• first.</small></div><span class="k">' + I.share + '</span></li>' +
+        '<li><div>Tap <b>Add to Home Screen</b><small>Scroll down the list if you do not see it.</small></div><span class="k">' + I.plus + '</span></li>' +
+        '<li><div>Tap <b>Add</b><small>' + esc(brand) + ' is now on your home screen.</small></div><span class="k">' + I.check + '</span></li></ol>' +
+        '<button class="apb" data-app="done">Done</button>';
+      return head + '<ol>' +
+        '<li><div>Open your browser’s menu<small>The ⋮ or ☰ button, usually at the top right.</small></div><span class="k">' + I.dots + '</span></li>' +
+        '<li><div>Tap <b>Install app</b> or <b>Add to Home screen</b><small>If you see neither, ' + esc(brand) + ' is probably installed already.</small></div><span class="k">' + I.plus + '</span></li>' +
+        '<li><div>Confirm with <b>Install</b> or <b>Add</b></div><span class="k">' + I.check + '</span></li></ol>' +
+        '<button class="apb" data-app="done">Done</button>';
+    }
+    function openGuide() { closeMenus(); sheet.innerHTML = guideHtml(); sheet.classList.add('on'); scrim.classList.add('on'); raise(true); var b = sheet.querySelector('.apb'); if (b) b.focus(); }
+    function closeGuide() { if (!sheet.classList.contains('on')) return; sheet.classList.remove('on'); scrim.classList.remove('on'); raise(false); }
+    function closeMenus() { try { A.closeQab(); } catch (e) { } var h = root.querySelector('.hub.on'); if (h) { var x = h.querySelector('[data-hclose]'); if (x) x.click(); } }
+    function install() {
+      if (canPrompt()) {
+        var e = ev; ev = null; closeMenus();
+        try { e.prompt(); } catch (x) { openGuide(); return; }
+        (e.userChoice || Promise.resolve({})).then(function (c) { if (c && c.outcome === 'accepted') done = true; refresh(); });
+      } else openGuide();
+    }
+
+    /* the card on the phone homepage (above the workspaces) */
+    A.hooks.homeBanner = function () {
+      if (!bannerShown()) return '';
+      return '<div class="appban" role="region" aria-label="' + esc(brand) + ' app">' + MARK + '<div class="abt"><b>Get the ' + esc(brand) + ' app</b><i>Add it to your home screen: one tap, full screen</i></div>' +
+        '<div class="abb"><button class="apb" data-app="go">' + (canPrompt() ? 'Install' : 'Show me how') + '</button><button class="apb q" data-app="later">Not now</button></div></div>';
+    };
+    /* a line in the menus: PSX menu on a phone (psx-phone.js), account menu on a computer (psx.js) */
+    function row() {
+      if (!offered()) return '';
+      var phone = A.phone;
+      return '<button class="pr" data-app="go"><span class="pi">' + I.add + '</span><div><b>' + (phone ? 'Add ' + esc(brand) + ' to home screen' : 'Install ' + esc(brand) + ' as an app') + '</b><i>' +
+        (phone ? 'Opens full screen, like an app' : 'Its own window, from the taskbar or Dock') + '</i></div></button>';
+    }
+    A.hooks.userExtra = row;
+    A.install = { row: row, run: install, guide: openGuide, standalone: STANDALONE, ios: IOS, available: offered };
+
+    function refresh() { if (!A.lite && A.phone && A.renderHome) try { A.renderHome(); } catch (e) { } }
+    window.__PSX_INSTALL_REFRESH__ = refresh;
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-app]');
+      if (!b) { if (e.target === scrim) closeGuide(); return; }
+      var w = b.getAttribute('data-app');
+      if (w === 'go') install();
+      else if (w === 'later') { try { localStorage.setItem(LATER, String(Date.now())); } catch (x) { } refresh(); }
+      else if (w === 'done') { closeGuide(); try { localStorage.setItem(LATER, String(Date.now())); } catch (x) { } refresh(); }
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeGuide(); });
+    if (bannerShown()) refresh();
+  }
+  function refresh() { if (window.__PSX_INSTALL_REFRESH__) window.__PSX_INSTALL_REFRESH__(); }
+  function say(m) {
+    var a = window.__PSX_API__; if (!a) return;
+    var t = document.createElement('div'); t.textContent = m;
+    t.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0C1830;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:95;box-shadow:0 10px 30px rgba(0,0,0,.25)';
+    a.root.getElementById('app').appendChild(t); setTimeout(function () { t.remove(); }, 4000);
   }
   boot();
 })();
@@ -3576,7 +4731,7 @@
       var d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { }
       if (d) return d;
       var ct = conf.customTheme || {};
-      var s = { ct: Object.assign({ name: 'Company' }, PRESETS.royal, ct), brand: conf.brand || 'PeopleSoft', product: conf.product == null ? '' : conf.product, productAuto: conf.product == null,
+      var s = { ct: Object.assign({ name: 'Company' }, PRESETS.royal, ct), brand: conf.brand || 'PSX', product: conf.product == null ? '' : conf.product, productAuto: conf.product == null,
         useCustom: conf.theme === 'custom', showSwitchers: conf.showSwitchers !== false, mode: conf.mode || '', f: {} };
       FEATURES.forEach(function (x) { s.f[x[0]] = x[0] === 'rightPanelOpen' ? !!conf[x[0]] : conf[x[0]] !== false; });
       return s;
@@ -3585,7 +4740,7 @@
     function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify(S)); } catch (e) { } }
     function preview() {
       A.previewTheme(S.ct);
-      var b = $('brand'); if (b) b.innerHTML = esc(S.brand || 'PeopleSoft') + (S.productAuto ? (brandHtml.match(/ <i>.*<\/i>$/) || [''])[0] : S.product ? ' <i>' + esc(S.product) + '</i>' : '');
+      var b = $('brand'); if (b) b.innerHTML = (brandHtml.match(/^<svg class="bmk"[\s\S]*?<\/svg>/) || [''])[0] + esc(S.brand || 'PSX') + (S.productAuto ? (brandHtml.match(/ <i>.*<\/i>$/) || [''])[0] : S.product ? ' <i>' + esc(S.product) + '</i>' : '');
     }
     function render() {
       var ct = S.ct;
@@ -3653,7 +4808,7 @@
       var o = JSON.parse(JSON.stringify(conf)), ct = {};
       COLOURS.forEach(function (c) { ct[c[0]] = S.ct[c[0]]; });
       ct.name = S.ct.name || 'Company'; if (S.ct.logo) { ct.logo = S.ct.logo; ct.logoWidth = +S.ct.logoWidth || 34; }
-      o.customTheme = ct; o.brand = S.brand || 'PeopleSoft'; o.product = S.productAuto ? null : S.product;
+      o.customTheme = ct; o.brand = S.brand || 'PSX'; o.product = S.productAuto ? null : S.product;
       o.theme = S.useCustom ? 'custom' : (o.theme === 'custom' ? '' : o.theme || ''); o.showSwitchers = !!S.showSwitchers; o.mode = S.mode || '';
       FEATURES.forEach(function (x) { o[x[0]] = !!S.f[x[0]]; });
       var head = '/* PSX settings (PSX_CONFIG_JS), made with the PSX Theme builder on ' + new Date().toISOString().slice(0, 10) + '.\n   Paste over the whole content of the HTML object PSX_CONFIG_JS, save, clear the cache. */\n';
@@ -3945,7 +5100,7 @@
         { head: 'Everywhere', rows: [
           { t: 'Search everything', d: 'Press <kbd>Ctrl K</kbd> and type part of a page name. Actions and your apps show first.', run: typeInSearch('') },
           on('smartSearch') && { t: 'Open a record directly', d: 'In <kbd>Ctrl K</kbd>: <kbd>job KU0005</kbd>, <kbd>dept 10000</kbd>, <kbd>dept SHARE 10000</kbd>, <kbd>role</kbd> name, <kbd>user</kbd> ID. A name instead of an ID searches by name. Recent records show when the box is empty.', run: typeInSearch('dept 10000') },
-          { t: 'Navigator', d: 'Hover or click the menu button (top left) to browse every page you may open.', run: A.openMega },
+          { t: 'Navigator', d: 'Navigator at the top of the sidebar: browse every page you may open.', run: A.openMega },
           { t: 'Design and navigation style', d: 'Point at the dark tab on the right edge of the homepage to pick colours and how the menu opens.' },
           { t: 'Delivered pages are one click away', d: 'Account menu (your initials): delivered homepage or header, or switch off the new page design.' }
         ] },

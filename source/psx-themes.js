@@ -27,7 +27,7 @@
         ';--c1:' + a + ';--c2:#E0457B;--c3:#0E9F8E;--c4:#F08A24;--c5:#7C4DDB;--c6:#2E9E4F}' +
         '.app.th-custom .si.cur{background:rgba(255,255,255,.16);box-shadow:inset 3px 0 0 ' + mix(a, '#ffffff', .45) + '}.app.th-custom .swi.on{background:' + a + '}' +
         '.app.th-custom .search input{background:#fff;border-color:#fff;color:var(--ink)}.app.th-custom .search input::placeholder{color:var(--muted)}.app.th-custom .search svg{color:var(--muted)}';
-      if (ct.logo) c += '.app.th-custom .brand:before{content:"";display:inline-block;vertical-align:middle;width:' + (+ct.logoWidth || 34) + 'px;height:30px;margin-right:9px;background:url("' + cssUrl(ct.logo) + '") left center/contain no-repeat}';
+      if (ct.logo) c += '.app.th-custom .bmk{display:none}.app.th-custom .brand:before{content:"";display:inline-block;vertical-align:middle;width:' + (+ct.logoWidth || 34) + 'px;height:30px;margin-right:9px;background:url("' + cssUrl(ct.logo) + '") left center/contain no-repeat}';
       return c;
     }
     var CT = (window.__PSX_CFG__ || {}).customTheme, ctStyle = document.createElement('style');
@@ -89,6 +89,7 @@
       /* coloured top bar */
       T + '.top{background:var(--top);border-bottom:0;backdrop-filter:none}',
       T + '.brand{color:#fff}' + T + '.brand i{background:rgba(255,255,255,.2);color:#fff}',
+      T + '.bmk rect{fill:#fff}' + T + '.bmk path{stroke:var(--accent)}' + T + '.bmk circle{fill:var(--accent)}' + T + '.bmk{filter:drop-shadow(0 4px 10px rgba(0,0,0,.28))}',
       T + '.navbtn{color:#fff;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.1)}' + T + '.navbtn:hover,' + T + '.navbtn.on{background:#fff;border-color:#fff;color:#1B1730}',
       T + '.search input{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22);color:#fff}' + T + '.search input::placeholder{color:rgba(255,255,255,.78)}',
       T + '.search svg{color:rgba(255,255,255,.85)}' + T + '.search .kbd{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}',

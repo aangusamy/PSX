@@ -183,7 +183,18 @@
       H + '.PSSRCHPAGEWBO,' + H + '.PTS_CRITERIA_GBWBO{border:1px solid var(--ln)!important;border-radius:10px!important;border-collapse:separate!important;background:var(--soft)!important}',
       H + 'hr.PSHORIZONTALRULE,' + H + '.PSHORIZONTALRULE{border:0!important;border-top:1px solid var(--ln)!important;height:0!important;background:none!important}',
       H + '.PAPAGETITLE,' + H + '.PSPAGETITLE{color:var(--ink)!important;font-size:17px!important;font-weight:740!important}',
-      H + '.PSERRORTEXT,' + H + '.PSERROR{color:#C0291C!important}'
+      H + '.PSERRORTEXT,' + H + '.PSERROR{color:#C0291C!important}',
+      /* PeopleSoft's "Saved" box (top right after a save): the old pop-box images make way for a pill; it turns green with a
+         check once the text says Saved (class set in skin()). PeopleSoft still decides when it shows and where. */
+      H + '#SAVED_win0{right:10px!important;z-index:1000}',
+      H + '#SAVED_win0 table{border-collapse:separate!important;border-spacing:0;background:#fff!important;border:1px solid var(--ln)!important;border-radius:999px!important;box-shadow:0 12px 28px -12px rgba(8,22,66,.4),0 1px 3px rgba(8,22,66,.08)}',
+      H + '#SAVED_win0 td{background:none!important;background-image:none!important;padding:0!important;height:auto!important}',
+      H + '#SAVED_win0 tr>td:not(#saveWait_win0):not(:has(#ptStatusText_win0)){display:none!important}', /* pop-box edges and the spacer cell */
+      H + '#saveWait_win0{width:auto!important;padding:0 0 0 12px!important}' + H + '#saveWait_win0 img{width:18px!important;height:18px!important;vertical-align:middle}',
+      H + '#ptStatusText_win0{display:inline-flex!important;align-items:center;gap:8px;padding:8px 16px 8px 12px!important;font-size:13.5px!important;font-weight:650!important;color:var(--ink)!important;background:none!important;white-space:nowrap}',
+      H + '#SAVED_win0.psx-saved table{background:#EAF7F0!important;border-color:#BFE3CF!important}' + H + '#SAVED_win0.psx-saved #saveWait_win0{display:none!important}',
+      H + '#SAVED_win0.psx-saved #ptStatusText_win0{color:#146C43!important;padding-left:10px!important}',
+      H + '#SAVED_win0.psx-saved #ptStatusText_win0:before{content:"";flex:none;width:20px;height:20px;border-radius:50%;background:#1F8A5B url("data:image/svg+xml,%3Csvg xmlns=\'http:%2F%2Fwww.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23fff\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M5.500 12.500l4 4L18.500 8\'/%3E%3C/svg%3E") center/13px no-repeat}'
     ].join('\n');
 
     /* other PSX files (hover cards, ...) are told about every page or pop-up document that gets the skin */
@@ -195,6 +206,11 @@
       if (!d || !d.head || d.getElementById('psx-skin')) return;
       var s = d.createElement('style'); s.id = 'psx-skin'; s.textContent = SKIN; d.head.appendChild(s);
       d.documentElement.classList.add('psx', 'psx-' + kind);
+      var sv = d.getElementById('SAVED_win0'); /* the "Saved" box: green with a check while its text says Saved */
+      if (sv && window.MutationObserver) {
+        var savedMark = function () { sv.classList.toggle('psx-saved', /\bsaved\b/i.test(sv.textContent || '')); };
+        new MutationObserver(savedMark).observe(sv, { childList: true, subtree: true, characterData: true }); savedMark();
+      }
       docs = docs.filter(function (x) { return x.d.defaultView; }); docs.push({ d: d, k: kind });
       docHooks.forEach(function (f) { try { f(d, kind); } catch (e) { } });
       if (d._psxKeys) return; d._psxKeys = true;

@@ -10,7 +10,7 @@ function rdOut(f) { return fs.readFileSync(path.join(OUT, f), 'utf8').replace(/\
 function wr(f, s) { fs.writeFileSync(path.join(OUT, f), s); console.log(f + '  ' + Buffer.byteLength(s).toLocaleString('en-US') + ' bytes'); }
 
 var MARK = '/*__PSX_SOURCES__*/', START = '/* PSX — client-side navigation';
-var sources = [rd('psx.js'), rd('psx-modes.js'), rd('psx-themes.js'), rd('psx-shell.js'), rd('psx-procmon.js'), rd('psx-hovercard.js'), rd('psx-fill.js'), rd('psx-smart.js'), rd('psx-explain.js'), rd('psx-timeline.js'), rd('psx-panel.js'), rd('psx-workspaces.js'), rd('psx-tours.js'), rd('psx-themebuilder.js'), rd('psx-usage.js'), rd('psx-tips.js')].map(function (s) { return s.trim(); }).join('\n\n');
+var sources = [rd('psx.js'), rd('psx-modes.js'), rd('psx-themes.js'), rd('psx-shell.js'), rd('psx-reflow.js'), rd('psx-fluid.js'), rd('psx-phone.js'), rd('psx-install.js'), rd('psx-procmon.js'), rd('psx-hovercard.js'), rd('psx-fill.js'), rd('psx-smart.js'), rd('psx-explain.js'), rd('psx-timeline.js'), rd('psx-panel.js'), rd('psx-workspaces.js'), rd('psx-tours.js'), rd('psx-themebuilder.js'), rd('psx-usage.js'), rd('psx-tips.js')].map(function (s) { return s.trim(); }).join('\n\n');
 if (sources.indexOf(START) !== 0) throw new Error('psx.js must start with: ' + START);
 
 var loader = rd('psx-live.loader.js');

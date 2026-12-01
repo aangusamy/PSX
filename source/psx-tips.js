@@ -48,7 +48,7 @@
         { head: 'Everywhere', rows: [
           { t: 'Search everything', d: 'Press <kbd>Ctrl K</kbd> and type part of a page name. Actions and your apps show first.', run: typeInSearch('') },
           on('smartSearch') && { t: 'Open a record directly', d: 'In <kbd>Ctrl K</kbd>: <kbd>job KU0005</kbd>, <kbd>dept 10000</kbd>, <kbd>dept SHARE 10000</kbd>, <kbd>role</kbd> name, <kbd>user</kbd> ID. A name instead of an ID searches by name. Recent records show when the box is empty.', run: typeInSearch('dept 10000') },
-          { t: 'Navigator', d: 'Hover or click the menu button (top left) to browse every page you may open.', run: A.openMega },
+          { t: 'Navigator', d: 'Navigator at the top of the sidebar: browse every page you may open.', run: A.openMega },
           { t: 'Design and navigation style', d: 'Point at the dark tab on the right edge of the homepage to pick colours and how the menu opens.' },
           { t: 'Delivered pages are one click away', d: 'Account menu (your initials): delivered homepage or header, or switch off the new page design.' }
         ] },

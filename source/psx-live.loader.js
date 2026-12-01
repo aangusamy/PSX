@@ -12,14 +12,21 @@
     weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
     mode: '',             // fix the navigation style: hover | menubar | tree | columns | crumbs  ('' = user's choice)
     theme: '',            // fix the design: royal | classic | aurora | ocean | sunrise | forest | midnight ('' = user's choice, Royal until they pick)
-    showSwitchers: true,  // false hides the "Design" and "Navigation style" bars
+    showSwitchers: true,  // false fixes the design, navigation style and phone Navigator style for everyone and hides their switches
+    installable: false,   // true after placing web/app/ on the web server (docs/deploy/APP.md): PSX offers to add itself to the home screen
+    appOffline: false,    // true also registers /psx-sw.js (a PSX page instead of the browser's error when opened without a connection)
+    phoneNav: 'grid',     // phone Navigator style: list | grid | search | tree (users can change it unless showSwitchers is false)
     maxAgeHours: 8,       // re-read the menu at least this often (covers permission-list changes)
-    brand: 'PeopleSoft',  // text shown at the top left
+    brand: 'PSX',         // text shown at the top left
     product: null,        // badge next to the brand, e.g. 'HCM' (null = derived from the node name, '' = none)
     productName: '',      // long name shown under the greeting, e.g. 'Human Capital Management'
     navEverywhere: true,  // false = only the homepage is changed; true adds the Navigator + Ctrl+K search on every page, not only the homepage
     classicShell: true,   // with navEverywhere: classic pages get the new top bar, sidebar (page tabs), banner and a restyled page
     shellExclude: [],     // classic pages that keep the delivered look: parts of the address, e.g. ['PROCESSMONITOR', '/q/']
+    fluidLayout: [],      // experimental: classic pages that get a responsive, Fluid-like layout when narrow or on a phone: parts of the
+                          // address, e.g. ['DEPARTMENT_TBL']; true = every classic page that passes the check; [] = off (docs/deploy/FLUID_LAYOUT.md)
+    fluidShell: true,     // with navEverywhere: Fluid pages (not the homepage) get the PSX top bar, a title strip and a restyled page;
+                          // they only load PSX when PSX_LIVE_JS is added to every Fluid page (docs/deploy/FLUID.md). shellExclude applies too
     stampSessionMinutes: 15, // after the menu stamp is confirmed in a browser tab, later pages in that tab skip the check for this long
     tips: true,           // Tips button (light bulb) in the top bar: what PSX can do, with Try it; false hides it
     processCounts: true,  // homepage: the Processes card reads its counts by itself (once the page has settled, at most every 5 minutes); false = only when opened
@@ -39,7 +46,8 @@
     fillFromText: true,   // classic pages: "Fill from text" (paste an email or note, review, then Save yourself)
     fillEndpoint: '',     // optional: your own service that suggests field values from free text (POST JSON); '' = matching by label only
     updateToast: false,   // true = show "The menu has been updated" with a Refresh button when a newer menu was downloaded (otherwise it is used from the next page load)
-    minWidth: 760,        // narrower screens (phones) keep the delivered homepage
+    phone: true,          // phones get the PSX phone design (compact top bar, bottom tabs, full-screen Navigator); false = phones keep the delivered pages
+    minWidth: 760,        // a window narrower than this is shown as a phone (with phone:false it keeps the delivered pages)
     fallbackCrawl: true   // only when the iScript is unreachable: read the whole delivered menu in the background (one request per folder,
                           // once per browser session) so search is complete. Set false in production if that load is not acceptable.
   };
@@ -52,6 +60,8 @@
   if (window.top !== window || window.__PSX_LIVE__) return;
   var M = /^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\/([^\/]+)\/([^\/]+)\//.exec(location.pathname);
   if (!M) return;
+  /* the loading screen the stub (psx-stub.js) puts over the homepage before anything is drawn */
+  function dropCover() { var c = document.getElementById('psx-cover'); if (c && c.parentNode) c.parentNode.removeChild(c); }
   /* Settings: PSX_CONFIG_JS runs before this file on classic pages (Branding System Options lists it first), and its
      settings are kept in the browser. On the homepage this file can start before the stub has fetched PSX_CONFIG_JS
      again, so the kept copy is used there; the stub refreshes it in the background. */
@@ -66,13 +76,24 @@
   var tabSwitch = /[?&]psx=(off|on)\b/i.exec(location.search);
   try { if (tabSwitch) tabSwitch[1].toLowerCase() === 'off' ? sessionStorage.setItem('psx-off', '1') : sessionStorage.removeItem('psx-off'); } catch (e) { }
   var offInTab = false; try { offInTab = sessionStorage.getItem('psx-off') === '1'; } catch (e) { }
-  if (CONFIG.enabled === false || offInTab) { window.__PSX_LIVE__ = { source: CONFIG.enabled === false ? 'disabled (PSX_CONFIG_JS)' : 'disabled (this tab, ?psx=on to undo)', build: VERSION }; return; }
+  if (CONFIG.enabled === false || offInTab) { dropCover(); window.__PSX_LIVE__ = { source: CONFIG.enabled === false ? 'disabled (PSX_CONFIG_JS)' : 'disabled (this tab, ?psx=on to undo)', build: VERSION }; return; }
   var SITE = M[1], BASE = '/psc/' + SITE + '/' + M[2] + '/' + M[3] + '/s/' + CONFIG.weblib + '.';
   var KEY = 'psx-nav:' + SITE + ':' + M[2], FBKEY = 'psx-fb:' + SITE + ':' + M[2];
   var info = window.__PSX_LIVE__ = { source: 'pending', build: VERSION, folders: 0, pages: 0, skipped: 0, ms: 0 };
   var t0 = Date.now();
   if (CONFIG.product == null) CONFIG.product = ({ HRMS: 'HCM', ERP: 'FSCM', CRM: 'CRM', SA: 'CS', EMPL: 'IH' })[M[3]] || '';
-  if ((window.innerWidth || 9999) < CONFIG.minWidth) { info.source = 'small-screen'; return; }
+  /* Phone: a narrow window, or a device whose screen is phone-sized in either direction. Classic pages have no mobile
+     viewport, so a phone lays them out 980 pixels wide and shows them zoomed out: PZ is that zoom, used to draw the phone
+     bar at its normal size above them. phone:false keeps the earlier behaviour (narrow windows keep the delivered pages). */
+  var SMALL = (window.innerWidth || 9999) < CONFIG.minWidth, PHONE = SMALL || Math.min(screen.width || 9999, screen.height || 9999) < 600;
+  if (PHONE && CONFIG.phone === false) { if (SMALL) { dropCover(); info.source = 'small-screen'; return; } PHONE = false; }
+  var PZ = (function () {
+    if (!PHONE) return 1;
+    var land = (screen.orientation && /landscape/.test(screen.orientation.type)) || Math.abs(window.orientation || 0) === 90;
+    var sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    return sw ? Math.max(1, Math.round(window.innerWidth / sw * 100) / 100) : 1;
+  })();
+  info.phone = PHONE;
 
   function get(fn) {
     return fetch(BASE + fn, { credentials: 'include', cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(fn + ' HTTP ' + r.status); return r.text(); });
@@ -86,11 +107,11 @@
   /* no flash: when this is the homepage and a cached menu exists, hide the delivered page before it paints.
      The style is removed as soon as PSX has drawn, or after 5 s whatever happens. */
   var HOME_URL = /PT_LANDINGPAGE/i.test(location.href), pre = null;
-  function unhide() { if (pre) { pre.remove(); pre = null; } }
+  function unhide() { if (pre) { pre.remove(); pre = null; } dropCover(); }
   if (HOME_URL && !wantsNative() && readCache()) {
     pre = document.createElement('style'); pre.id = 'psx-prehide'; pre.textContent = '#PT_WRAPPER{visibility:hidden!important}';
     (document.head || document.documentElement).appendChild(pre);
-    setTimeout(unhide, 5000);
+    setTimeout(function () { if (pre && pre.id === 'psx-prehide') { pre.remove(); pre = null; } }, 5000); /* the stub's loading screen keeps its own time limit */
   }
 
   /* rows: ["F", name, parentName, label]  or  ["C", name, parentName, label, url]; parentName "" = top level */
@@ -168,12 +189,12 @@
   function start(tree, source, user, crawl) {
     info.source = source; info.lite = lite; info.ms = Date.now() - t0;
     window.__PSX_NAV__ = tree;
-    window.__PSX_CFG__ = { lite: lite, shell: lite && shell, shellStyle: shell ? pre : null, shellOff: (function () { try { return localStorage.getItem('psx-shell') === 'off'; } catch (e) { return false; } })(), user: user || {}, build: VERSION, weblib: CONFIG.weblib, hoverCards: CONFIG.hoverCards !== false, smartSearch: CONFIG.smartSearch !== false, errorExplainer: CONFIG.errorExplainer !== false, timeline: CONFIG.timeline !== false, rightPanel: CONFIG.rightPanel !== false, myWorkspaces: CONFIG.myWorkspaces !== false, tours: CONFIG.tours === false ? false : (CONFIG.tours || {}), tourBuilder: CONFIG.tourBuilder !== false, customTheme: CONFIG.customTheme || null, processCounts: CONFIG.processCounts !== false, tips: CONFIG.tips !== false, analytics: CONFIG.analytics === false ? false : (CONFIG.analytics || 'local'), analyticsAnonymous: !!CONFIG.analyticsAnonymous, themeBuilder: CONFIG.themeBuilder !== false, config: CONFIG, rightPanelOpen: !!CONFIG.rightPanelOpen, fillFromText: CONFIG.fillFromText !== false, fillEndpoint: CONFIG.fillEndpoint || '', brand: CONFIG.brand, product: CONFIG.product, productName: CONFIG.productName, cacheKey: KEY, fbKey: FBKEY, crawl: !!crawl };
+    window.__PSX_CFG__ = { lite: lite, shell: lite && shell, fluid: lite && fluid, phone: PHONE, phoneZoom: lite && shell && !fluid ? PZ : 1, shellStyle: shell ? pre : null, shellOff: (function () { try { return localStorage.getItem('psx-shell') === 'off'; } catch (e) { return false; } })(), user: user || {}, build: VERSION, weblib: CONFIG.weblib, hoverCards: CONFIG.hoverCards !== false, smartSearch: CONFIG.smartSearch !== false, errorExplainer: CONFIG.errorExplainer !== false, timeline: CONFIG.timeline !== false, rightPanel: CONFIG.rightPanel !== false, myWorkspaces: CONFIG.myWorkspaces !== false, tours: CONFIG.tours === false ? false : (CONFIG.tours || {}), tourBuilder: CONFIG.tourBuilder !== false, customTheme: CONFIG.customTheme || null, processCounts: CONFIG.processCounts !== false, tips: CONFIG.tips !== false, analytics: CONFIG.analytics === false ? false : (CONFIG.analytics || 'local'), analyticsAnonymous: !!CONFIG.analyticsAnonymous, themeBuilder: CONFIG.themeBuilder !== false, config: CONFIG, rightPanelOpen: !!CONFIG.rightPanelOpen, fillFromText: CONFIG.fillFromText !== false, fillEndpoint: CONFIG.fillEndpoint || '', brand: CONFIG.brand, product: CONFIG.product, productName: CONFIG.productName, cacheKey: KEY, fbKey: FBKEY, crawl: !!crawl };
     try {
       if (CONFIG.mode && (!CONFIG.showSwitchers || !localStorage.getItem('psx-mode'))) localStorage.setItem('psx-mode', CONFIG.mode);
       if (CONFIG.theme && (!CONFIG.showSwitchers || !localStorage.getItem('psx-theme'))) { localStorage.setItem('psx-theme', CONFIG.theme); localStorage.setItem('psx-theme-set', '1'); }
     } catch (e) { }
-    info.shell = lite && shell;
+    info.shell = lite && shell; info.fluid = lite && fluid;
     PSX_START();
     if (!shell) unhide();
     if (!CONFIG.showSwitchers) (function hide() {
@@ -184,13 +205,24 @@
   /* Classic page (content in the delivered frame #ptifrmtgtframe): the delivered header is replaced by the new bars and the
      frame is placed beside the sidebar. This style goes in before the page paints, so nothing jumps; the two pseudo-elements
      stand in for the bars until they are drawn. It is removed again if the new design cannot start. */
-  var SHELL_CSS = 'html,body{overflow:hidden!important;background:#F1F5FC!important}' +
-    '#ptbr_header_container{position:absolute!important;height:0!important;min-height:0!important;border:0!important;background:none!important;overflow:visible!important}' +
-    '#ptbr_header_container>*:not(#ptifrmpopup):not(#ptasjs){display:none!important}' +
-    '#ptifrmtgtframe{position:fixed!important;left:268px!important;top:172px!important;width:calc(100vw - 284px)!important;height:calc(100vh - 172px)!important;border:0!important;background:transparent!important}' +
-    'body:before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:#0B1638;z-index:1}' +
-    'body:after{content:"";position:fixed;left:0;top:56px;bottom:0;width:248px;background:#0C1B46;z-index:1}' +
-    '@media (max-width:900px){#ptifrmtgtframe{left:12px!important;width:calc(100vw - 24px)!important}body:after{display:none}}';
+  /* It goes in from the page head, before the delivered header is drawn (see below), so every rule only applies on the
+     classic page template (<body id="ptifrmtemplate">); :where() keeps the rules as weak as they were without it. The two
+     stand-in bars take the colours of the user's design. */
+  var SB = ':where(body#ptifrmtemplate)', SC = (function () {
+    var t = 'royal'; try { if (localStorage.getItem('psx-theme-set') === '1') t = localStorage.getItem('psx-theme') || t; } catch (e) { }
+    return { royal: ['#0B1638', '#0C1B46', '#F1F5FC'], classic: ['#FFFFFF', '#0C2530', '#F4F5F7'], aurora: ['#34299C', '#231A78', '#F5F4FB'], ocean: ['#0A2A5E', '#08224E', '#F1F5FB'],
+      sunrise: ['#FFFFFF', '#4A180A', '#FBF6F2'], forest: ['#0C3D26', '#0A3320', '#F3F7F3'], midnight: ['#0B101B', '#0B101B', '#0E1320'] }[t] || ['#0B1638', '#0C1B46', '#F1F5FC'];
+  })();
+  var SHELL_CSS = ':where(html:has(>body#ptifrmtemplate)),' + SB + '{overflow:hidden!important;background:' + SC[2] + '!important}' +
+    SB + ' #ptbr_header_container{position:absolute!important;height:0!important;min-height:0!important;border:0!important;background:none!important;overflow:visible!important}' +
+    SB + ' #ptbr_header_container>*:not(#ptifrmpopup):not(#ptasjs){display:none!important}' +
+    (PHONE ? /* phone: only the phone bar (56 px at the phone's own size) above the page, which takes the whole width */
+      SB + ' #ptifrmtgtframe{position:fixed!important;left:0!important;top:' + 56 * PZ + 'px!important;width:100vw!important;height:calc(100vh - ' + 56 * PZ + 'px)!important;border:0!important;background:transparent!important}' +
+      SB + ':before{content:"";position:fixed;left:0;top:0;right:0;height:' + 56 * PZ + 'px;background:' + SC[0] + ';z-index:1}' :
+      SB + ' #ptifrmtgtframe{position:fixed!important;left:268px!important;top:172px!important;width:calc(100vw - 284px)!important;height:calc(100vh - 172px)!important;border:0!important;background:transparent!important}' +
+      SB + ':before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:' + SC[0] + ';z-index:1}' +
+      SB + ':after{content:"";position:fixed;left:0;top:56px;bottom:0;width:248px;background:' + SC[1] + ';z-index:1}' +
+      '@media (max-width:900px){' + SB + ' #ptifrmtgtframe{left:12px!important;width:calc(100vw - 24px)!important}' + SB + ':after{display:none}}');
   function shellWanted() {
     if (HOME_URL || !CONFIG.navEverywhere || !CONFIG.classicShell || wantsNative()) return false;
     try { if (localStorage.getItem('psx-shell') === 'off') return false; } catch (e) { }
@@ -203,16 +235,73 @@
     shellTried = true;
     if (!shellWanted()) return false;
     shell = true;
-    pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS;
-    (document.head || document.documentElement).appendChild(pre);
+    if (!pre) { pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS; (document.head || document.documentElement).appendChild(pre); }
     setTimeout(function () { if (!window.__PSX__) { shell = false; unhide(); } }, 8000); /* never leave a page without its header */
     return true;
   }
+  /* Classic pages load this file in the page head, well before the delivered header and the content frame arrive: the
+     shell style goes in now, so the delivered header is never drawn. It only acts on the classic page template; on any
+     other page it does nothing and is taken away again (unhide) once the loader knows what page this is. */
+  var FLUID_URL = !HOME_URL && /^\/psc\/[^\/]+\/[^\/]+\/[^\/]+\/c\//.test(location.pathname); /* Fluid pages are served from /psc/ */
+  if (!FLUID_URL && shellWanted()) { pre = document.createElement('style'); pre.id = 'psx-shell-css'; pre.textContent = SHELL_CSS; (document.head || document.documentElement).appendChild(pre); }
+  /* Fluid page (not the homepage): PeopleSoft's page is one document (#PT_WRAPPER), with its header (#PT_HEADER) at the
+     top. The page moves down by the height of the PSX top bar (the body gets that much padding, and Fluid sizes itself to
+     the body), PeopleSoft's header becomes a white title strip (Back, page title, Actions menu), and the buttons the PSX
+     top bar already has (Recently visited, Favorites, Home, Notifications, NavBar, search) are hidden in it. The header
+     stays below the PSX menus (z-index 199 against 200); PeopleSoft's own pop-up mask (210) stays above both. Nothing is
+     moved in the document or removed. The rules only match Fluid pages (#PT_WRAPPER, #PT_HEADER) and are never added on
+     the homepage; they go in from the page head, so the delivered header is never seen. */
+  var FH = 'html:has(#PT_WRAPPER)', HB = '#PT_HEADER ';
+  var FLUID_CSS = FH + ',' + FH + ' body{background:' + SC[2] + '!important}' +
+    FH + ' body{box-sizing:border-box!important;padding-top:56px!important}' +
+    FH + ' body:before{content:"";position:fixed;left:0;top:0;right:0;height:56px;background:' + SC[0] + ';z-index:1}' +
+    FH + ' form.PSForm{background:transparent!important}' +
+    '#PT_HEADER.ps_header{z-index:199!important;background:#fff!important;background-image:none!important;border:0!important;border-bottom:1px solid rgba(12,24,48,.1)!important;box-shadow:0 1px 2px rgba(12,24,48,.04)!important}' +
+    HB + '*{background-image:none}' + HB + '.ps_pagetitle_cont:before,' + HB + '.ps_pagetitle_cont:after{display:none!important}' + /* the theme's picture strip */
+    HB + '.ps_header_bar,' + HB + '.ps_header_bar_cont,' + HB + '.ps_pagetitle_cont,' + HB + '.ps_header_panel{background-color:transparent!important;border:0!important}' +
+    '#win0hdrdivHDR_MRU_BTN,#win0hdrdivHDR_FAV_BTN,#win0hdrdivPT_HOME,#win0hdrdivPT_NOTIFY,#win0hdrdivPT_NAVBAR,#win0hdrdivPT_HDR_SEARCH_CONT{display:none!important}' +
+    /* one strip: the row of buttons lies over the title row; Back on the left, Actions on the right */
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1){position:relative!important}' +
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1) #win0hdrdivHEADER_BAR_CONT{position:absolute!important;left:0;right:0;top:0;height:56px!important;z-index:2;pointer-events:none;display:flex!important;align-items:center}' +
+    HB + '#win0hdrdivHEADER_BAR_CONT>*{pointer-events:auto}' +
+    HB + '.ps_header_bar:has(#win0hdrdivPT_TITLE_CONT1) #win0hdrdivPT_TITLE_CONT{visibility:hidden!important;pointer-events:none}' +
+    HB + '#win0hdrdivPT_TITLE_CONT1{display:flex!important;align-items:center!important;height:56px!important;min-height:56px!important;padding:0 64px 0 var(--psx-fl-left,64px)!important;box-sizing:border-box!important}' +
+    HB + '#win0hdrdivPT_TITLE_CONT1 h1.ps_pagetitle{margin:0!important;color:#0C1830!important;font:740 19px/1.2 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif!important;letter-spacing:-.01em}' +
+    HB + '.ps_header_button img.ps-img{filter:brightness(0);opacity:.7}' +
+    HB + '.ps_header_button a.ps-button{border-radius:9px!important;background:transparent!important;border:0!important}' + HB + '.ps_header_button a.ps-button:hover{background:rgba(12,24,48,.07)!important}' +
+    HB + '.psc_toolaction-back a.ps-button .ps-text{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}'; /* Back as an icon: its label stays for screen readers */
+  /* Phone: no second bar. PeopleSoft's own header (Back, title, Actions) becomes the PSX bar, in the design's top-bar
+     colour; the PSX button (psx-phone.js) sits at its right end, after the Actions menu. */
+  var TOPDARK = SC[0].toUpperCase() !== '#FFFFFF';
+  if (PHONE) FLUID_CSS = FH + ',' + FH + ' body{background:' + SC[2] + '!important}' + FH + ' form.PSForm{background:transparent!important}' +
+    '#PT_HEADER.ps_header{z-index:199!important;background:' + SC[0] + '!important;background-image:none!important;border:0!important;box-shadow:0 1px 0 rgba(12,24,48,.12)!important}' +
+    HB + '*{background-image:none}' + HB + '.ps_pagetitle_cont:before,' + HB + '.ps_pagetitle_cont:after{display:none!important}' +
+    HB + '.ps_header_bar,' + HB + '.ps_header_bar_cont,' + HB + '.ps_pagetitle_cont,' + HB + '.ps_header_panel{background-color:transparent!important;border:0!important}' +
+    '#win0hdrdivHDR_MRU_BTN,#win0hdrdivHDR_FAV_BTN,#win0hdrdivPT_HOME,#win0hdrdivPT_NOTIFY,#win0hdrdivPT_NAVBAR,#win0hdrdivPT_HDR_SEARCH_CONT{display:none!important}' +
+    HB + '#win0hdrdivHEADER_BAR_CONT{min-height:52px!important;align-items:center}' +
+    HB + '#win0hdrdivPT_ACTION_CONT{padding-right:46px!important;box-sizing:border-box!important}' +
+    HB + 'h1.ps_pagetitle,' + HB + '.ps_pagetitle,' + HB + '.ps_pagetitle span{color:' + (TOPDARK ? '#fff' : '#0C1830') + '!important;font:650 17px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif!important;letter-spacing:-.01em}' +
+    HB + '.ps_header_button img.ps-img{filter:brightness(0)' + (TOPDARK ? ' invert(1)' : '') + ';opacity:' + (TOPDARK ? '.92' : '.72') + '}' +
+    HB + '.ps_header_button a.ps-button{border-radius:10px!important;background:transparent!important;border:0!important}' +
+    HB + '.psc_toolaction-back a.ps-button .ps-text{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}' +
+    HB + '.ps_header_divider,' + HB + '.ps_toolaction-back:after{border-color:' + (TOPDARK ? 'rgba(255,255,255,.25)' : 'rgba(12,24,48,.15)') + '!important}';
+  function fluidWanted() { return CONFIG.fluidShell !== false && shellWanted(); }
+  var fluid = false;
+  function fluidCheck() { /* a Fluid page shows itself by its frame and header */
+    if (shellTried || !document.getElementById('PT_WRAPPER') || !document.getElementById('PT_HEADER')) return false;
+    shellTried = true;
+    if (!fluidWanted()) return false;
+    shell = fluid = true;
+    if (!pre) { pre = document.createElement('style'); pre.id = 'psx-fluid-css'; pre.textContent = FLUID_CSS; (document.head || document.documentElement).appendChild(pre); }
+    setTimeout(function () { if (!window.__PSX__) { shell = fluid = false; unhide(); } }, 8000); /* never leave a page without its header */
+    return true;
+  }
+  if (FLUID_URL && fluidWanted()) { pre = document.createElement('style'); pre.id = 'psx-fluid-css'; pre.textContent = FLUID_CSS; (document.head || document.documentElement).appendChild(pre); }
   function whenHome() { // the Fluid homepage is replaced; other pages are left alone (or get the overlay Navigator when navEverywhere is on)
     return new Promise(function (res) {
       var n = 0, limit = HOME_URL ? 60 : 10; (function poll() {
         if (document.querySelector('[id^="win0divPTNUI_LP_PAGE_row"]')) return res(true);
-        if (!HOME_URL && shellCheck()) return res(false);
+        if (!HOME_URL && (shellCheck() || fluidCheck())) return res(false);
         if (++n > limit && document.body && (HOME_URL || document.readyState !== 'loading')) return res(false); /* a classic page's content frame can arrive late: wait until the page has fully arrived */
         setTimeout(poll, shellTried || HOME_URL ? 100 : 30);
       })();

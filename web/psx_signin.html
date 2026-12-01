@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<!-- PSX sign-in page. Goes in the PIA site folder as the Signon page (and Signon Error page) of the web profile.
-     Self-contained: no images, fonts or scripts from anywhere else. Settings: PSX_SIGNON below.
-     Field names and the form action are those of the delivered signin.html (PeopleTools 8.5x / 8.6x):
-     if yours differ, copy them from your delivered file. See docs/deploy/SIGNON.md. -->
+<!-- PSX sign-in page. Goes in PORTAL.war/WEB-INF/psftdocs/<site>/ next to the delivered signin.html, and is set as the
+     Signon Page (and Signon Error Page) of the web profile. The portal servlet serves it at /psp/<site>/?cmd=login and
+     fills in the server placeholders, exactly as for signin.html. Do NOT put it in PORTAL.war/<site>/ and do not name
+     it signon.html: that is the delivered redirect page (PORTAL.war/<site>/signon.html), which must stay.
+     Field names, form action and placeholders are those of the delivered signin.html (PeopleTools 8.60, web/signin.html).
+     Settings: PSX_SIGNON below. See docs/deploy/SIGNON.md. -->
 <html lang="en" data-theme="royal">
 <head>
 <meta charset="utf-8">
@@ -10,10 +12,21 @@
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <title>Sign in</title>
+<!-- as in the delivered signin.html: cookie domain for signin.js, frame break, and PeopleSoft's signin.js
+     (sets the PS_DEVICEFEATURES cookie the Fluid homepage needs; without it the homepage keeps spinning) -->
+<script>
+var sDomain = "<%=AuthTokenDomain%>";
+/* a placeholder the server did not fill is tested with \x25 (the percent sign): the two characters "less-than percent"
+   must never appear in this file outside a placeholder, or the server swallows everything up to the next placeholder */
+if (/<\x25|\x25>/.test(sDomain)) sDomain = '';
+try { if (sDomain) document.domain = sDomain; } catch (err) { }
+</script>
+<%=framebreak%>
+<script src="<%=psCtxPath%><%=psHome%>/signin.js"></script>
 <script>
 /* ---------- site settings: change these ---------- */
 var PSX_SIGNON = {
-  brand: 'PeopleSoft',            /* name next to the logo */
+  brand: 'PSX',                   /* name next to the logo */
   company: 'Your Company',        /* footer: (c) year company */
   theme: 'royal',                 /* royal | classic | aurora | ocean | sunrise | forest | midnight */
   followUserTheme: true,          /* use the design the user picked in PSX on this computer, when there is one */
@@ -28,7 +41,7 @@ var PSX_SIGNON = {
   forgotUrl: '',                  /* 'Forgot password?' link ('' = hidden) */
   helpUrl: '',                    /* 'Need help?' link, e.g. 'mailto:servicedesk@example.com' ('' = hidden) */
   helpText: 'Need help signing in?',
-  languages: [['ENG', 'English']], /* [code, name], e.g. [['ENG','English'],['FRA','Français']]; one = no picker */
+  languages: [['ENG', 'English']], /* [code, name], e.g. [['ENG','English'],['FRA','Fran\u00E7ais']]; one = no picker */
   rememberUser: true,             /* 'Remember my user ID' (kept in this browser only; never the password) */
   legal: 'This system is for authorized use only. Activity may be monitored and recorded.'
 };
@@ -175,7 +188,7 @@ a:hover{text-decoration:underline}
       <path d="M0 310C160 260 300 360 460 320S680 240 800 280V400H0z" fill="rgba(255,255,255,.08)"/>
       <path d="M0 350C170 320 330 395 500 365S700 320 800 340V400H0z" fill="rgba(0,0,0,.12)"/>
     </svg>
-    <div class="logo"><svg aria-hidden="true"><use href="#mark"/></svg><span class="js-brand">PeopleSoft</span></div>
+    <div class="logo"><svg aria-hidden="true"><use href="#mark"/></svg><span class="js-brand">PSX</span></div>
     <div class="pitch">
       <h1 id="headline">Welcome back.</h1>
       <p id="tagline"></p>
@@ -185,8 +198,8 @@ a:hover{text-decoration:underline}
   </aside>
 
   <main class="main">
-    <form class="card" id="login" name="login" method="post" action="?cmd=login&amp;languageCd=ENG" novalidate>
-      <div class="mlogo"><svg aria-hidden="true"><use href="#mark"/></svg><span class="js-brand">PeopleSoft</span></div>
+    <form class="card" id="login" name="login" method="post" action="?<%=AfterLoginQS%>&cmd=login&languageCd=<%=languageCd%>" autocomplete="off" novalidate>
+      <div class="mlogo"><svg aria-hidden="true"><use href="#mark"/></svg><span class="js-brand">PSX</span></div>
       <h2>Sign in</h2>
       <p class="sub">Use your user ID and password.</p>
 
@@ -196,7 +209,7 @@ a:hover{text-decoration:underline}
 
       <label class="fld" for="userid"><span>User ID</span>
         <div class="inp"><svg aria-hidden="true"><use href="#i-user"/></svg>
-          <input type="text" id="userid" name="userid" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" required></div>
+          <input type="text" id="userid" name="userid" value="<%=USERID%>" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" required></div>
       </label>
       <label class="fld" for="pwd"><span>Password</span>
         <div class="inp pw"><svg aria-hidden="true"><use href="#i-lock"/></svg>
@@ -217,12 +230,13 @@ a:hover{text-decoration:underline}
 
       <div class="meta" id="meta"></div>
 
-      <!-- as in the delivered signin.html -->
+      <!-- as in the delivered signin.html (web/signin.html) -->
+      <input type="hidden" name="lcsrf_token" id="lcsrf_token" value="<%=lcsrf_token%>">
       <input type="hidden" name="timezoneOffset" id="timezoneOffset" value="0">
-      <input type="hidden" name="ptmode" value="f">
-      <input type="hidden" name="ptlangcd" id="ptlangcd" value="ENG">
-      <input type="hidden" name="ptinstalledlang" id="ptinstalledlang" value="ENG">
-      <input type="hidden" name="ptlangsel" id="ptlangsel" value="">
+      <input type="hidden" name="ptmode" id="ptmode" value="f">
+      <input type="hidden" name="ptlangcd" id="ptlangcd" value="<%=languageCd%>">
+      <input type="hidden" name="ptinstalledlang" id="ptinstalledlang" value="<%=installedLangs%>">
+      <input type="hidden" name="ptlangsel" id="ptlangsel" value="<%=languageCd%>">
     </form>
     <p class="legal" id="legal"></p>
   </main>
@@ -245,9 +259,9 @@ a:hover{text-decoration:underline}
   d.documentElement.setAttribute('data-theme', theme);
 
   /* texts */
-  var brand = C.brand || 'PeopleSoft';
+  var brand = C.brand || 'PSX';
   [].forEach.call(d.querySelectorAll('.js-brand'), function (n) { n.textContent = brand; });
-  d.title = 'Sign in · ' + brand;
+  d.title = 'Sign in \u00B7 ' + brand;
   if (C.headline) $('headline').textContent = C.headline;
   $('tagline').textContent = C.tagline || '';
   (C.features || []).forEach(function (f) {
@@ -255,16 +269,43 @@ a:hover{text-decoration:underline}
     i.innerHTML = '<svg aria-hidden="true"><use href="#i-' + (/^(search|grid|bolt)$/.test(f[0]) ? f[0] : 'bolt') + '"/></svg>';
     li.appendChild(i); li.appendChild(d.createTextNode(f[1])); $('feats').appendChild(li);
   });
-  $('foot').textContent = '© ' + new Date().getFullYear() + ' ' + (C.company || '');
+  $('foot').textContent = '\u00A9 ' + new Date().getFullYear() + ' ' + (C.company || '');
   $('legal').textContent = C.legal || '';
 
   /* error from PeopleSoft: shown only when the server filled it in */
   var errText = ($('errText').textContent || '').replace(/\s+/g, ' ').trim();
-  var hasErr = errText && errText.indexOf('<%') < 0 && errText.indexOf('%>') < 0;
+  var hasErr = errText && !/<\x25|\x25>/.test(errText);
   if (hasErr) { $('err').hidden = false; $('login').classList.add('shake'); } else $('errText').textContent = '';
 
   if (C.notice) { $('noticeText').textContent = C.notice; $('notice').hidden = false; }
   if (C.forgotUrl) { $('forgot').href = C.forgotUrl; $('forgot').hidden = false; }
+
+  /* values the portal servlet filled in; a plain-file copy still has the placeholders */
+  function filled(v) { return !!v && !/<\x25|\x25>/.test(v); }
+  var form = $('login');
+
+  /* as the delivered signin.js does when the page opens: the PS_DEVICEFEATURES cookie (screen size, touch, ...),
+     which the Fluid homepage needs, and an empty sessionStorage (no Fluid state left from the last session) */
+  var lastTried = SS && SS.getItem('psx-signon-last');
+  try { if (window.ptDeviceFeatures && !/(^|;\s*)PS_DEVICEFEATURES=/.test(d.cookie)) new window.ptDeviceFeatures().init(); } catch (x) { }
+  try { if (SS) SS.clear(); } catch (x) { }
+
+  /* where the form posts. Served by the portal servlet, the action is the delivered one
+     ('?<AfterLoginQS>&cmd=login&languageCd=..', AfterLoginQS = the page asked for before sign-in): keep it.
+     Opened as a plain file (/<site>/psx_signin.html) it would post back to the file and nothing would happen,
+     so post to /psp/<site>/ instead. */
+  var seg = location.pathname.split('/'), viaServlet = /^ps[pc]$/.test(seg[1] || '');
+  var action = form.getAttribute('action') || '';
+  if (!filled(action)) action = (viaServlet || !seg[1] ? '' : '/psp/' + seg[1] + '/') + '?cmd=login&languageCd=ENG';
+  function loginAction(code) {
+    code = encodeURIComponent(code);
+    return /[?&]languageCd=[^&]*/.test(action) ? action.replace(/([?&]languageCd=)[^&]*/, '$1' + code) : action + '&languageCd=' + code;
+  }
+  form.action = action;
+  /* token not filled in by the server (plain file, or older PeopleTools): don't send it */
+  if (!filled($('lcsrf_token').value)) $('lcsrf_token').parentNode.removeChild($('lcsrf_token'));
+  ['ptlangcd', 'ptlangsel'].forEach(function (id) { if (!filled($(id).value)) $(id).value = 'ENG'; });
+  if (!filled($('ptinstalledlang').value)) $('ptinstalledlang').value = (C.languages || [['ENG']]).map(function (l) { return l[0]; }).join(',');
 
   /* footer row: help link and language */
   var meta = $('meta');
@@ -274,26 +315,22 @@ a:hover{text-decoration:underline}
     var w = d.createElement('label'); w.className = 'lang';
     w.innerHTML = '<svg aria-hidden="true"><use href="#i-globe"/></svg><span class="sr">Language</span><select id="lang"></select>';
     meta.appendChild(w);
-    var sel = $('lang'), cur = (/[?&]languageCd=([A-Z]{3})/i.exec(location.search) || [])[1];
+    var sel = $('lang'), cur = $('ptlangcd').value;
     langs.forEach(function (l) { var o = d.createElement('option'); o.value = l[0]; o.textContent = l[1]; sel.appendChild(o); });
-    $('ptinstalledlang').value = langs.map(function (l) { return l[0]; }).join(',');
     function setLang(code) {
       sel.value = code; $('ptlangcd').value = code; $('ptlangsel').value = code;
-      $('login').action = '?cmd=login&languageCd=' + encodeURIComponent(code);
+      $('login').action = loginAction(code);
     }
     setLang(cur && langs.some(function (l) { return l[0] === cur.toUpperCase(); }) ? cur.toUpperCase() : langs[0][0]);
     sel.onchange = function () { setLang(sel.value); };
-  } else if (langs.length === 1) {
-    $('ptlangcd').value = $('ptinstalledlang').value = langs[0][0];
-    $('login').action = '?cmd=login&languageCd=' + encodeURIComponent(langs[0][0]);
   }
 
-  /* user ID: remembered one, or the one just tried (after an error) */
+  /* user ID: the one PeopleSoft filled in (the one just tried, after an error), else the one just tried, else the remembered one */
   var uid = $('userid'), pwd = $('pwd'), rem = $('remember');
   if (C.rememberUser === false || !LS) $('rememberRow').style.display = 'none';
-  var saved = LS && LS.getItem('psx-signon-user'), last = SS && SS.getItem('psx-signon-last');
+  var saved = LS && LS.getItem('psx-signon-user'), server = filled(uid.value) ? uid.value.trim() : '';
   if (saved) rem.checked = true;
-  uid.value = (hasErr && last) || saved || '';
+  uid.value = server || (hasErr && lastTried) || saved || '';
   if (hasErr) { pwd.setAttribute('aria-invalid', 'true'); pwd.setAttribute('aria-describedby', 'err'); }
   (uid.value ? pwd : uid).focus();
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- PSX error page. Goes in the PIA site folder as the Exception page of the web profile (and as a web server error page if you like).
+<!-- PSX error page. Goes in PORTAL.war/WEB-INF/psftdocs/<site>/ (next to the delivered pages, which stay) as the Exception page of the web profile (and as a web server error page if you like).
      Self-contained: no images, fonts or scripts from anywhere else. Settings: PSX_PAGE below. See docs/deploy/SIGNON.md. -->
 <html lang="en" data-theme="royal">
 <head>
@@ -11,7 +11,7 @@
 <script>
 /* ---------- site settings: change these ---------- */
 var PSX_PAGE = {
-  brand: 'PeopleSoft',            /* name next to the logo */
+  brand: 'PSX',                   /* name next to the logo */
   company: 'Your Company',        /* footer: (c) year company */
   theme: 'royal',                 /* royal | classic | aurora | ocean | sunrise | forest | midnight */
   followUserTheme: true,          /* use the design the user picked in PSX on this computer, when there is one */
@@ -74,7 +74,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:0 16px 24px}
 </head>
 <body>
 <div class="band" aria-hidden="true"><svg viewBox="0 0 1440 120" preserveAspectRatio="none"><path d="M0 70C240 20 480 120 720 80S1200 10 1440 60V120H0z" opacity=".5"/><path d="M0 95C260 60 520 125 780 100S1240 60 1440 90V120H0z"/></svg></div>
-<header><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6" fill="none" stroke="var(--accent)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27.5" cy="28" r="2.6" fill="var(--accent)"/></svg><span id="brand">PeopleSoft</span></header>
+<header><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6" fill="none" stroke="var(--accent)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27.5" cy="28" r="2.6" fill="var(--accent)"/></svg><span id="brand">PSX</span></header>
 <main>
   <section class="card err" aria-labelledby="t">
     <div class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.01"/></g></svg></div>
@@ -84,7 +84,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:0 16px 24px}
       <button class="btn pri" type="button" id="retry">Try again <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <a class="btn sec" data-signin href="?cmd=login">Go to the homepage</a>
     </div>
-    <p class="ref">Reference <code id="ref"></code> <a id="help" href="#" hidden>· Contact support</a></p>
+    <p class="ref">Reference <code id="ref"></code> <a id="help" href="#" hidden>&middot; Contact support</a></p>
   </section>
 </main>
 <footer id="foot"></footer>
@@ -98,7 +98,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:0 16px 24px}
   if (C.followUserTheme !== false && LS && LS.getItem('psx-theme-set') === '1') theme = LS.getItem('psx-theme') || theme;
   if (THEMES.indexOf(theme) < 0) theme = THEMES.indexOf(C.theme) < 0 ? 'royal' : C.theme;
   d.documentElement.setAttribute('data-theme', theme);
-  $('brand').textContent = C.brand || 'PeopleSoft';
+  $('brand').textContent = C.brand || 'PSX';
   $('foot').textContent = '\u00A9 ' + new Date().getFullYear() + ' ' + (C.company || '');
   /* /psp|psc/<site>/<portal>/<node>/...: sign in to the same site; keepPage = come back to this same page */
   function signinUrl(keepPage) {

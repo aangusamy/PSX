@@ -8,17 +8,21 @@ window.PSX_CONFIG = {
 
   weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', /* record.field.event holding IScript_NavStamp / IScript_NavTree */
 
-  brand: 'PeopleSoft',     /* text at the top left */
+  brand: 'PSX',            /* text at the top left */
   product: null,           /* badge next to the brand, e.g. 'HCM' (null = from the node name, '' = none) */
   productName: '',         /* long name under the greeting */
 
-  theme: '',               /* royal | classic | aurora | ocean | sunrise | forest | midnight ('' = the user picks) */
+  theme: '',               /* royal | classic | aurora | ocean | sunrise | forest | midnight ('' = the user picks, Royal until then) */
   mode: '',                /* hover | menubar | tree | columns | crumbs ('' = the user picks) */
-  showSwitchers: true,     /* false hides the Design / Navigation style panel */
+  phoneNav: 'grid',        /* phone Navigator: list | grid | search | tree (the style users start with) */
+  showSwitchers: true,     /* true: users can change the design, navigation style and phone Navigator (theme, mode and
+                              phoneNav are where they start). false: those three are fixed for everyone, switches hidden */
 
   navEverywhere: true,     /* false = only the homepage changes */
   classicShell: true,      /* classic pages get the new top bar, sidebar, banner and restyle */
   shellExclude: [],        /* classic pages that keep the delivered look: parts of the address, e.g. ['PROCESSMONITOR'] */
+  fluidLayout: [],         /* experimental: classic pages with a responsive layout on narrow screens, e.g. ['DEPARTMENT_TBL']; [] = off */
+  fluidShell: true,        /* Fluid pages (not the homepage) get the top bar, a title strip and a restyle; needs docs/deploy/FLUID.md */
 
   tips: true,              /* Tips button in the top bar listing what PSX can do */
   processCounts: true,     /* homepage Processes card shows its counts by itself; false = only after opening it */
@@ -43,6 +47,9 @@ window.PSX_CONFIG = {
   maxAgeHours: 8,          /* re-read the menu at least this often */
   stampSessionMinutes: 15, /* per browser tab: skip the menu check for this long after it was confirmed */
   updateToast: false,      /* true = "The menu has been updated" message */
-  minWidth: 760,           /* narrower screens keep the delivered pages */
+  phone: true,             /* phones get the PSX phone design (bottom tabs, full-screen Navigator); false = phones keep the delivered pages */
+  minWidth: 760,           /* a window narrower than this is shown as a phone */
+  installable: false,      /* true after placing web/app/ in PORTAL.war (docs/deploy/APP.md): PSX offers "Add to home screen" */
+  appOffline: false,       /* true: the app shows a PSX page instead of the browser's error without a connection (needs psx-sw.js) */
   fallbackCrawl: true      /* without the iScripts: read the whole delivered menu once per session */
 };

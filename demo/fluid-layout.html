@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSX responsive classic layout</title>
+<style>
+  body { margin: 0; padding: 20px; background: #eef2f8; color: #172033; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 22px; } p { margin: 0 0 14px; max-width: 80ch; }
+  select { font: inherit; padding: 6px 8px; margin-bottom: 16px; }
+  .views { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; overflow-x: auto; } figcaption { font-weight: 600; margin-bottom: 6px; }
+  iframe { display: block; border: 1px solid #b9c4d6; background: #fff; height: 800px; }
+  #wide { width: 800px; } #narrow { width: 390px; }
+</style>
+</head>
+<body>
+<h1>One classic page at two widths</h1>
+<p>Both frames hold the same example page, written to look like classic PeopleSoft HTML. The real <code>source/psx-reflow.js</code> runs in both. It is not a page from a PeopleSoft system.</p>
+<label for="page">Example page:</label>
+<select id="page"><option value="dept">Department (passes the check)</option><option value="above">Labels in a row above their fields (passes)</option><option value="side">A box beside a column of fields (passes)</option><option value="unsafe">A check box without a label (keeps its layout)</option></select>
+<p id="result" role="status"></p>
+<div class="views">
+  <figure><figcaption>Computer, 800 pixels</figcaption><iframe id="wide" title="Example page at computer width"></iframe></figure>
+  <figure><figcaption>Phone, 390 pixels</figcaption><iframe id="narrow" title="Example page at phone width"></iframe></figure>
+</div>
+<script src="fluid-layout-pages.js"></script>
+<script>
+  /* a small stand-in for the parts of PSX that psx-reflow.js uses */
+  var hook, frames = [document.getElementById('wide'), document.getElementById('narrow')];
+  window.__PSX_READY__ = true;
+  window.__PSX_CFG__ = { config: { fluidLayout: true }, phoneZoom: 1 };
+  window.__PSX_API__ = { shell: true, shellNative: function () { }, onDoc: function (f) { hook = f; } };
+  function show() {
+    frames.forEach(function (fr) {
+      fr.onload = function () {
+        fr.contentDocument.documentElement.classList.add('psx', 'psx-page');
+        hook(fr.contentDocument, 'page');
+        setTimeout(function () {
+          var r = window.__PSX_REFLOW__ || {};
+          document.getElementById('result').textContent = r.status === 'ready' ? 'Passed: ' + r.labels + ' labels checked, ' + r.cardGrids + ' grid shown as cards on a phone.' : 'Layout kept. ' + (r.reasons || []).join(' ');
+        }, 120);
+      };
+      fr.srcdoc = window.DEMO_PAGES[document.getElementById('page').value];
+    });
+  }
+  document.getElementById('page').addEventListener('change', show);
+</script>
+<script src="../source/psx-reflow.js"></script>
+<script>show();</script>
+</body>
+</html>

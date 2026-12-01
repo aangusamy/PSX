@@ -16,6 +16,11 @@
   var LITE = !!CFG.lite, USER = CFG.user || {};
   /* shell = a classic page (content in the delivered frame): top bar, sidebar and banner are drawn around the frame (see psx-shell.js) */
   var SHELL = LITE && !!CFG.shell, OVERLAY = LITE && !SHELL;
+  /* fluid = a Fluid page other than the homepage: the same top bar, without the sidebar (Fluid pages have their own side
+     panels); PeopleSoft's header stays below it as the page's title strip (see psx-fluid.js) */
+  var FLUID = SHELL && !!CFG.fluid;
+  /* phone = a phone-sized screen: compact top bar, bottom tabs and a full-screen Navigator (see psx-phone.js) */
+  var PHONE = !!CFG.phone;
   var LOCALE = document.documentElement.lang || undefined;
   var ORIGIN = location.origin;
   var PSM = /^\/ps[pc]\/([^\/]+?)(?:_newwin|_\d+)?\/([^\/]+)\/([^\/]+)\//.exec(location.pathname) || [0, 'ps', 'EMPLOYEE', 'HRMS'];
@@ -241,6 +246,9 @@
     '.navbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 10px;border-radius:9px;font-weight:600;color:var(--ink2);border:1px solid var(--line)}',
     '.navbtn:hover,.navbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}',
     '.brand{display:flex;align-items:baseline;gap:8px;font-weight:760;font-size:18px;letter-spacing:-.015em;margin-right:6px;white-space:nowrap}',
+    /* the P mark (same as the sign-in page): accent tile on a light top bar; white tile on a coloured one (psx-themes.js) */
+    '.bmk{width:30px;height:30px;flex:none;align-self:center;margin-right:2px;filter:drop-shadow(0 3px 8px rgba(12,24,48,.18))}',
+    '.bmk rect{fill:var(--accent)}.bmk path{fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}.bmk circle{fill:#fff}',
     '.brand i{font-style:normal;font-size:11px;font-weight:650;letter-spacing:.060em;color:var(--accent-ink);background:var(--accent-soft);padding:2px 7px;border-radius:999px;transform:translateY(-1px)}',
     '.search{position:relative;flex:1;max-width:620px;margin:0 auto}',
     '.search svg{position:absolute;left:12px;top:10px;color:var(--muted)}',
@@ -273,6 +281,7 @@
     '.app.shell .home{display:none}',
     '.app.shell .top{position:fixed;left:0;right:0;top:0}',
     '.app.shell .top,.app.shell .side,.app.shell .pbn,.app.shell .pop,.app.shell .scrim.on{pointer-events:auto}',
+    '.app.fluid .side{display:none!important}.app.fluid .navbtn{display:inline-flex!important}',
     '.hit{pointer-events:auto}', /* panels added by other PSX files (right-hand panel, tour card and builder, theme builder) take clicks too */
     '.ws{display:flex;gap:2px;padding:0 14px;height:40px;align-items:stretch;border-top:1px solid var(--line2);overflow:hidden}',
     '.wt{display:inline-flex;align-items:center;gap:6px;padding:0 12px;color:var(--ink2);font-weight:620;white-space:nowrap;position:relative;border-radius:8px 8px 0 0}',
@@ -359,6 +368,9 @@
     /* ---- sidebar layout ---- */
     '.ws{display:none}.app.m-tree .ws{display:flex}',
     '.navbtn{padding:0;width:38px;justify-content:center}.navbtn span{display:none}',
+    /* the sidebar has its own Navigator button: the top-bar one only where there is no sidebar (Side tree style on the
+       homepage, narrow screens) */
+    '.app:not(.m-tree) .navbtn,.app.shell .navbtn{display:none}',
     '.home{max-width:none;padding:22px 26px 60px}',
     '.app:not(.lite):not(.m-tree) .home{margin-left:248px}',
     '.side{position:fixed;left:0;top:56px;bottom:0;width:248px;z-index:25;display:flex;flex-direction:column;gap:2px;padding:16px 10px 20px;overflow-y:auto;overflow-x:hidden;background:var(--wave-side) left bottom/100% 380px no-repeat,var(--side,linear-gradient(180deg,#0C2530,#0A4753));color:rgba(255,255,255,.86)}',
@@ -395,7 +407,7 @@
     '.li .cv{width:14px;height:14px}',
     '@media (max-width:1280px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media (max-width:1140px){.home{grid-template-columns:1fr}}',
-    '@media (max-width:900px){.side{display:none}.app:not(.lite):not(.m-tree) .home{margin-left:0}.ws{display:flex}.brand i,.hws{display:none}}'
+    '@media (max-width:900px){.side{display:none}.app:not(.lite):not(.m-tree) .home{margin-left:0}.ws{display:flex}.brand i,.hws{display:none}.app:not(.lite) .navbtn{display:inline-flex}}'
   ].join('\n');
 
   var HOMEPAGE = ORIGIN + '/psc/' + PSITE + '/' + PSM[2] + '/' + PSM[3] + '/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL';
@@ -404,13 +416,13 @@
     var w = uname.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
     return (w.length > 1 ? w[0].charAt(0) + w[w.length - 1].charAt(0) : (w[0] || '').slice(0, 2)).toUpperCase();
   })();
-  var BRAND = CFG.brand == null ? 'PeopleSoft' : CFG.brand, PRODUCT = CFG.product || '', PRODUCT_NAME = CFG.productName || '';
+  var BRAND = CFG.brand == null ? 'PSX' : CFG.brand, PRODUCT = CFG.product || '', PRODUCT_NAME = CFG.productName || '';
   root.innerHTML = '<style>' + CSS + '</style>' +
-    '<div class="app' + (SHELL ? ' shell' : LITE ? ' lite' : '') + '" id="app">' +
+    '<div class="app' + (SHELL ? ' shell' : LITE ? ' lite' : '') + (FLUID ? ' fluid' : '') + (PHONE ? ' phone' : '') + '" id="app">' +
     '<header class="top">' +
     '<div class="bar">' +
     '<button class="navbtn" id="navbtn" aria-haspopup="true" aria-expanded="false" aria-label="Navigator" title="Navigator">' + ICON.menu + '<span>Navigator</span></button>' +
-    '<a class="brand" href="' + (SHELL ? esc(HOMEPAGE) : '#') + '" id="brand">' + esc(BRAND) + (PRODUCT ? ' <i>' + esc(PRODUCT) + '</i>' : '') + '</a>' +
+    '<a class="brand" href="' + (SHELL ? esc(HOMEPAGE) : '#') + '" id="brand"><svg class="bmk" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11"/><path d="M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6"/><circle cx="27.5" cy="28" r="2.6"/></svg>' + esc(BRAND) + (PRODUCT ? ' <i>' + esc(PRODUCT) + '</i>' : '') + '</a>' +
     '<div class="search">' + ICON.search + '<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search pages, tasks and workspaces" aria-label="Search"><span class="kbd">Ctrl K</span></div>' +
     '<div class="acts">' +
     '<button class="ib" id="bRec" title="Recently visited" aria-label="Recently visited">' + ICON.clock + '</button>' +
@@ -623,6 +635,7 @@
       (SHELL ? '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered header</b><i>Add to favorites, preferences, NavBar</i></div></button>' +
         '<button class="pr" data-act="shelloff"><span class="pi">' + ICON.page + '</span><div><b>Switch off the new page design</b><i>Classic pages go back to the delivered look</i></div></button>'
         : '<button class="pr" data-act="native"><span class="pi">' + ICON.swap + '</span><div><b>Delivered homepage</b><i>Personalize, preferences and live tiles</i></div></button>') +
+      (HOOKS.userExtra ? HOOKS.userExtra() || '' : '') +
       '<a class="pr" data-act="signout" href="' + esc(ORIGIN + LOGOUT) + '"><span class="pi">' + ICON.out + '</span><div><b>Sign out</b></div></a>' +
       (CFG.build ? '<div class="ver">PSX ' + esc(CFG.build) + '</div>' : '');
     else {
@@ -662,7 +675,9 @@
     var rec = state.recents, fav = state.favs, n = state.notif;
     var cv = ICON.chev.replace('<svg', '<svg class="cv"');
     var html = '<div class="hero"><span class="hav" aria-hidden="true">' + (esc(uid) || ICON.user) + '</span><div><h1>' + greeting() + (uname ? ', ' + esc(uname) : '') + '</h1><p>' + (w.label ? esc(w.label) + '  •  ' : '') + esc(today) + '</p></div>' +
-      (WS.length > 1 ? '<label class="hws">Workspace<select id="wsSel">' + WS.map(function (x, i) { return '<option value="' + i + '"' + (i === state.ws ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+      (WS.length > 1 && !PHONE ? '<label class="hws">Workspace<select id="wsSel">' + WS.map(function (x, i) { return '<option value="' + i + '"' + (i === state.ws ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select></label>' : '') + '</div>';
+    if (PHONE && WS.length > 1) html += '<div class="wchips" role="tablist" aria-label="Workspaces">' + WS.map(function (x, i) { return '<button class="wchip' + (i === state.ws ? ' on' : '') + '" role="tab" aria-selected="' + (i === state.ws) + '" data-pick="' + i + '">' + esc(x.label) + '</button>'; }).join('') + '</div>'; /* phone: the workspaces as a row of chips */
+    if (HOOKS.homeBanner) try { html += HOOKS.homeBanner() || ''; } catch (e) { } /* e.g. "Get PSX on your home screen" (psx-install.js) */
     html += '<div>';
     /* summary cards: only numbers this script really has */
     function kpi(attr, icon, label, value, note) { return '<button class="kpi" ' + attr + '><span class="ki">' + icon + '</span><div><span>' + label + '</span><b>' + value + '</b><i>' + note + '</i></div>' + ICON.chev + '</button>'; }
@@ -884,5 +899,5 @@
   }
   try { if (!LITE && sessionStorage.getItem('psx-native') === '1') showNative(true); } catch (e) { }
   window.__PSX_READY__ = true;
-  window.__PSX_API__ = { commands: COMMANDS, cards: CARDS, resolvers: RESOLVERS, hooks: HOOKS, ws: WS, pickWs: pickWs, pal: pal, renderTabs: renderTabs, renderSide: renderSide, launchTile: launchTile, go: go, renderHome: renderHome, overlay: overlay, lite: LITE, shell: SHELL, host: host, homepage: HOMEPAGE, showNative: showNative, onData: function (f) { dataListeners.push(f); }, ensureLoaded: function (n) { return ensureLoaded(n).then(function () { buildIndex(); return n; }); }, openMega: openMega, closeMega: closeMega, closeWs: closeWs, closePal: closePal, closeQab: closeQab, state: state, mega: mega, root: root, NAV: NAV, L1: L1, L1LINKS: L1LINKS, esc: esc, ICON: ICON, ORIGIN: ORIGIN, fmt: fmt, stats: stats, search: search, mark: mark, pathText: pathText, index: function () { return INDEX; } };
+  window.__PSX_API__ = { commands: COMMANDS, cards: CARDS, resolvers: RESOLVERS, hooks: HOOKS, ws: WS, pickWs: pickWs, pal: pal, renderTabs: renderTabs, renderSide: renderSide, launchTile: launchTile, go: go, renderHome: renderHome, overlay: overlay, lite: LITE, shell: SHELL && !FLUID, fluid: FLUID, host: host, homepage: HOMEPAGE, showNative: showNative, onData: function (f) { dataListeners.push(f); }, ensureLoaded: function (n) { return ensureLoaded(n).then(function () { buildIndex(); return n; }); }, openMega: openMega, closeMega: closeMega, openQab: openQab, loadData: loadData, phone: PHONE, logout: LOGOUT, signOut: signOut, closeWs: closeWs, closePal: closePal, closeQab: closeQab, state: state, mega: mega, root: root, NAV: NAV, L1: L1, L1LINKS: L1LINKS, esc: esc, ICON: ICON, ORIGIN: ORIGIN, fmt: fmt, stats: stats, search: search, mark: mark, pathText: pathText, index: function () { return INDEX; } };
 })();
