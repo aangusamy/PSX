@@ -22,6 +22,8 @@ window.PSX_CONFIG = {
   classicShell: true,      /* classic pages get the new top bar, sidebar, banner and restyle */
   shellExclude: [],        /* classic pages that keep the delivered look: parts of the address, e.g. ['PROCESSMONITOR'] */
   fluidLayout: [],         /* experimental: classic pages with a responsive layout on narrow screens, e.g. ['DEPARTMENT_TBL']; [] = off */
+  fluidStyle: 'cards',     /* the look of those pages on phones: 'cards' | 'list' | 'outlined' */
+  fluidDesktop: 'light',   /* those pages on computers: 'light' (two-pane search, section cards) | 'off' (normal layout) */
   fluidShell: true,        /* Fluid pages (not the homepage) get the top bar, a title strip and a restyle; needs docs/deploy/FLUID.md */
 
   tips: true,              /* Tips button in the top bar listing what PSX can do */

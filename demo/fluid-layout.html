@@ -18,7 +18,9 @@
 <h1>One classic page at two widths</h1>
 <p>Both frames hold the same example page, written to look like classic PeopleSoft HTML. The real <code>source/psx-reflow.js</code> runs in both. It is not a page from a PeopleSoft system.</p>
 <label for="page">Example page:</label>
-<select id="page"><option value="dept">Department (passes the check)</option><option value="above">Labels in a row above their fields (passes)</option><option value="side">A box beside a column of fields (passes)</option><option value="unsafe">A check box without a label (keeps its layout)</option></select>
+<select id="page"><option value="dept">Department (passes the check)</option><option value="above">Labels in a row above their fields (passes)</option><option value="side">A box beside a column of fields (passes)</option><option value="companion">A check box just before a field label (passes)</option><option value="unsafe">A check box without a label (keeps its layout)</option><option value="search">Search page with results (passes)</option></select>
+<label for="look">Phone look:</label>
+<select id="look"><option value="cards">Cards</option><option value="list">List</option><option value="outlined">Outlined</option></select>
 <p id="result" role="status"></p>
 <div class="views">
   <figure><figcaption>Computer, 800 pixels</figcaption><iframe id="wide" title="Example page at computer width"></iframe></figure>
@@ -45,6 +47,7 @@
     });
   }
   document.getElementById('page').addEventListener('change', show);
+  document.getElementById('look').addEventListener('change', function () { window.__PSX_REFLOW_STYLE__(this.value); });
 </script>
 <script src="../source/psx-reflow.js"></script>
 <script>show();</script>

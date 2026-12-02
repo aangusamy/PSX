@@ -21,11 +21,13 @@ Fluid pages other than the homepage get the PSX top bar, PeopleSoft's header as 
 a restyled page. They load `PSX_LIVE_JS` through PeopleTools 8.60 Global Event Mapping (an application class and a
 Related Content Service; no delivered object changed). Step by step: [docs/deploy/FLUID.md](docs/deploy/FLUID.md).
 
-## Responsive classic pages (experimental)
+## Fluid-style classic pages (experimental)
 
-With `fluidLayout`, chosen classic pages get a Fluid-like layout on narrow screens and phones: one column of fields, and
-grid rows as cards. Off by default; tested on example pages (open `demo/fluid-layout.html`) and, view only, on User
-Profiles on a demo system. A page that fails the safety check keeps its normal layout. Step by step: [docs/deploy/FLUID_LAYOUT.md](docs/deploy/FLUID_LAYOUT.md).
+With `fluidLayout`, chosen classic pages get a Fluid-style design. On phones: a page header (Back, page and record,
+Save), tabs as pills, one column of section cards, switches, grid rows as cards, search results as one list. On
+computers: the search page in two panes (criteria, results list) and other pages as section cards with a floating
+toolbar. Off by default; tested on example pages (open `demo/fluid-layout.html`) and, view only, on User Profiles on a
+demo system. A page that fails the safety check keeps its normal layout. Step by step: [docs/deploy/FLUID_LAYOUT.md](docs/deploy/FLUID_LAYOUT.md).
 
 ## Phones
 

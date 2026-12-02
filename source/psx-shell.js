@@ -114,7 +114,9 @@
     var cs = getComputedStyle(app);
     function v(n, d) { return (cs.getPropertyValue(n) || '').trim() || d; }
     var F = '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif';
-    var H = 'html.psx ', BTN = H + 'input[type="button"],' + H + 'input[type="submit"],' + H + 'input[type="reset"],' + H + 'a.PSPUSHBUTTON:not(:has(input))';
+    /* the PSX mark (a rounded square with the P cut out) as a mask, so that it takes the accent colour */
+    var PMARK = 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27%3E%3Cmask id=%27m%27%3E%3Crect width=%2740%27 height=%2740%27 rx=%2711%27 fill=%27%23fff%27/%3E%3Cpath d=%27M13 29V11h8.2c4.1 0 6.8 2.4 6.8 6s-2.7 6-6.8 6H17.6%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%273.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3Ccircle cx=%2727.5%27 cy=%2728%27 r=%272.6%27 fill=%27%23000%27/%3E%3C/mask%3E%3Crect width=%2740%27 height=%2740%27 rx=%2711%27 mask=%27url(%23m)%27/%3E%3C/svg%3E") center/contain no-repeat';
+    var H = 'html.psx ', BTN =H + 'input[type="button"],' + H + 'input[type="submit"],' + H + 'input[type="reset"],' + H + 'a.PSPUSHBUTTON:not(:has(input))';
     var FIELD = H + 'input[type="text"],' + H + 'input[type="password"],' + H + 'input:not([type]),' + H + 'select,' + H + 'textarea';
     var SKIN = [
       'html.psx{--a:' + v('--accent', '#1557D6') + ';--ai:' + v('--accent-ink', '#0D3FA8') + ';--as:' + v('--accent-soft', '#E2ECFD') + ';--ink:' + v('--ink', '#0C1830') + ';--ink2:' + v('--ink2', '#2B3A55') + ';--mu:' + v('--muted', '#5D6C86') + ';--ln:' + v('--line', '#D9E2F0') + ';--ln2:' + v('--line2', '#E7EDF7') + ';--soft:' + v('--surface2', '#F6F9FE') + '}',
@@ -190,7 +192,19 @@
       H + '#SAVED_win0 table{border-collapse:separate!important;border-spacing:0;background:#fff!important;border:1px solid var(--ln)!important;border-radius:999px!important;box-shadow:0 12px 28px -12px rgba(8,22,66,.4),0 1px 3px rgba(8,22,66,.08)}',
       H + '#SAVED_win0 td{background:none!important;background-image:none!important;padding:0!important;height:auto!important}',
       H + '#SAVED_win0 tr>td:not(#saveWait_win0):not(:has(#ptStatusText_win0)){display:none!important}', /* pop-box edges and the spacer cell */
-      H + '#saveWait_win0{width:auto!important;padding:0 0 0 12px!important}' + H + '#saveWait_win0 img{width:18px!important;height:18px!important;vertical-align:middle}',
+      H + '#saveWait_win0{width:auto!important;padding:0 0 0 12px!important}' + H + '#saveWait_win0 img{display:none!important}',
+      H + '#saveWait_win0:before{content:"";display:inline-block;width:15px;height:15px;box-sizing:border-box;border:2.2px solid var(--as,#E2ECFD);border-top-color:var(--a,#1557D6);border-radius:50%;vertical-align:middle;animation:psx-spin .75s linear infinite}',
+      /* PeopleSoft's processing indicator (WAIT_win0, an animated GIF in a box at the top right): the PSX mark in a small
+         card in the middle of the page, with a ring turning round it and a light veil over the page. PeopleSoft still
+         decides when it shows; it appears after 0.3 s, so that quick trips to the server do not flash. */
+      H + '#WAIT_win0{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;width:88px!important;height:88px!important;margin:-44px 0 0 -44px!important;padding:0!important;border-radius:26px;background:rgba(255,255,255,.95)!important;box-shadow:0 0 0 100vmax rgba(240,244,251,.3),0 18px 44px -14px rgba(8,22,66,.38),0 0 0 1px rgba(8,22,66,.06)!important;pointer-events:none;animation:psx-pop .22s .3s both}',
+      H + '#WAIT_win0 img{display:none!important}',
+      H + '#WAIT_win0:before{content:"";position:absolute;left:24px;top:24px;width:40px;height:40px;background:var(--a,#1557D6);-webkit-mask:' + PMARK + ';mask:' + PMARK + ';animation:psx-breathe 1.4s ease-in-out infinite}',
+      H + '#WAIT_win0:after{content:"";position:absolute;left:9px;top:9px;width:70px;height:70px;box-sizing:border-box;border:3px solid rgba(21,87,214,.13);border-top-color:var(--a,#1557D6);border-radius:50%;animation:psx-spin .85s linear infinite}',
+      '@keyframes psx-spin{to{transform:rotate(360deg)}}',
+      '@keyframes psx-pop{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}',
+      '@keyframes psx-breathe{0%,100%{transform:scale(.9)}50%{transform:scale(1)}}',
+      '@media (prefers-reduced-motion:reduce){' + H + '#WAIT_win0:before{animation:none}' + H + '#WAIT_win0:after{animation-duration:2.5s}' + H + '#saveWait_win0:before{animation-duration:2s}}',
       H + '#ptStatusText_win0{display:inline-flex!important;align-items:center;gap:8px;padding:8px 16px 8px 12px!important;font-size:13.5px!important;font-weight:650!important;color:var(--ink)!important;background:none!important;white-space:nowrap}',
       H + '#SAVED_win0.psx-saved table{background:#EAF7F0!important;border-color:#BFE3CF!important}' + H + '#SAVED_win0.psx-saved #saveWait_win0{display:none!important}',
       H + '#SAVED_win0.psx-saved #ptStatusText_win0{color:#146C43!important;padding-left:10px!important}',
@@ -206,11 +220,14 @@
       if (!d || !d.head || d.getElementById('psx-skin')) return;
       var s = d.createElement('style'); s.id = 'psx-skin'; s.textContent = SKIN; d.head.appendChild(s);
       d.documentElement.classList.add('psx', 'psx-' + kind);
-      var sv = d.getElementById('SAVED_win0'); /* the "Saved" box: green with a check while its text says Saved */
-      if (sv && window.MutationObserver) {
+      /* the "Saved" box: green with a check while its text says Saved. The skin often goes in while the page is still
+         arriving, before PeopleSoft has written the box (near the end of the page), so look again once it has loaded. */
+      var watchSaved = function () {
+        var sv = d.getElementById('SAVED_win0'); if (!sv || sv._psxSaved || !window.MutationObserver) return; sv._psxSaved = true;
         var savedMark = function () { sv.classList.toggle('psx-saved', /\bsaved\b/i.test(sv.textContent || '')); };
         new MutationObserver(savedMark).observe(sv, { childList: true, subtree: true, characterData: true }); savedMark();
-      }
+      };
+      watchSaved(); if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', watchSaved);
       docs = docs.filter(function (x) { return x.d.defaultView; }); docs.push({ d: d, k: kind });
       docHooks.forEach(function (f) { try { f(d, kind); } catch (e) { } });
       if (d._psxKeys) return; d._psxKeys = true;
@@ -284,8 +301,68 @@
       '#pt_modals a.PSPUSHBUTTON,#pt_modals a.PSPUSHBUTTON span{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}' +
       '#pt_modals input[type="button"]{height:32px!important;min-width:76px;padding:0 18px!important;margin:0 4px!important;border:1px solid ' + v('--accent', '#1557D6') + '!important;border-radius:8px!important;background:' + v('--accent', '#1557D6') + '!important;color:#fff!important;font:620 13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;cursor:pointer}' +
       '#pt_modals input[type="button"]:hover{filter:brightness(.92)}' +
-      '#pt_modals input[type="button"][value="Cancel"],#pt_modals input[type="button"][value="No"]{background:#fff!important;color:' + v('--ink', '#0C1830') + '!important;border-color:#C5D0E2!important}';
+      '#pt_modals input[type="button"][value="Cancel"],#pt_modals input[type="button"][value="No"]{background:#fff!important;color:' + v('--ink', '#0C1830') + '!important;border-color:#C5D0E2!important}' +
+      msgSheet();
     document.head.appendChild(bg);
+
+    /* ---------- phone: PeopleSoft's message boxes (warning, error, "save your changes?") as a sheet from the bottom ---------- */
+    /* The outer page is laid out 980 pixels wide and shown zoomed out on a phone, so every size here is multiplied by that
+       zoom (Z) to come out at the phone's own size. Only the look changes: the box, its text and its OK / Cancel buttons are
+       PeopleSoft's, and PeopleSoft still opens and closes it. A class gives the icon: error, warning, or information. */
+    function msgSheet() {
+      var Z = CFG.phone && CFG.phoneZoom > 1 ? CFG.phoneZoom : 0; if (!Z) return '';
+      var px = function (n) { return Math.round(n * Z * 10) / 10 + 'px'; }, M = '#pt_modals .PSMODALTABLE:has(#alertmsg)';
+      var FONT = '"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif', A = v('--accent', '#1557D6');
+      var ico = function (path, stroke) { return 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27' + stroke + '%27 stroke-width=%272.4%27 stroke-linecap=%27round%27%3E%3Cpath d=%27' + path + '%27/%3E%3C/svg%3E")'; };
+      var I_INFO = ico('M12 11v6M12 7.5h.01', '%231557D6'), I_BANG = function (c) { return ico('M12 7v6.5M12 17h.01', c); };
+      return [
+        M + '{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none!important;height:auto!important;padding:' + px(8) + ' ' + px(20) + ' ' + px(22) + '!important;border-radius:' + px(24) + ' ' + px(24) + ' 0 0!important;background:#fff!important;box-shadow:0 -' + px(14) + ' ' + px(44) + ' rgba(8,16,40,.3)!important;box-sizing:border-box!important;max-height:88%;overflow:auto!important;font-family:' + FONT + '!important;animation:psx-msg-up .24s ease both}',
+        M + ':before{content:"";display:block;width:' + px(40) + ';height:' + px(5) + ';margin:0 auto ' + px(14) + ';border-radius:' + px(3) + ';background:#D9E2F0}',
+        /* the title line: an icon and the title (Warning, Error, Message) */
+        M + ' .PSMODALHEADER{display:flex!important;align-items:center;gap:' + px(12) + ';height:auto!important;padding:0 0 ' + px(10) + '!important;border:0!important;background:none!important}',
+        M + ' .PSMODALHEADER>div{float:none!important;height:auto!important}',
+        M + ' #popupTitleBarLeftImage,' + M + ' #popupTitleBarRightImage{display:none!important}',
+        M + ' .PSMODALTITLE{float:none!important;width:auto!important;cursor:default!important}',
+        M + ' .PTPOPUP_TITLE{font:700 ' + px(19) + '/1.25 ' + FONT + '!important;color:#0C1830!important}',
+        M + ' .PSMODALHEADER:before{content:"";flex:none;width:' + px(40) + ';height:' + px(40) + ';border-radius:50%;background:#E2ECFD ' + I_INFO + ' center/' + px(24) + ' no-repeat}',
+        M + '.psx-msg-warn .PSMODALHEADER:before{background:#FFF1D6 ' + I_BANG('%23B26A00') + ' center/' + px(24) + ' no-repeat}',
+        M + '.psx-msg-err .PSMODALHEADER:before{background:#FDE4E2 ' + I_BANG('%23C0291C') + ' center/' + px(24) + ' no-repeat}',
+        /* the message */
+        M + ' .PSMODALCONTENT{width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;border:0!important;background:none!important}',
+        M + ' #alertmsg{width:auto!important;padding:0 0 ' + px(16) + '!important}',
+        M + ' #alertmsg,' + M + ' #alertmsg .popupText{font:450 ' + px(16) + '/1.5 ' + FONT + '!important;color:#2B3A55!important}',
+        /* the buttons: full width, the first (OK, Yes) filled; Cancel and No light */
+        M + ' #alertbutton,' + M + ' #okbutton{display:flex!important;flex-direction:column;gap:' + px(10) + ';float:none!important;width:auto!important;height:auto!important;padding:' + px(4) + ' 0 0!important;text-align:center!important}',
+        M + ' #alertbutton a,' + M + ' #okbutton a,' + M + ' #alertbutton a>span,' + M + ' #okbutton a>span{display:block!important;float:none!important;width:100%!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:none!important}',
+        M + ' input[type="button"]{display:block!important;width:100%!important;min-width:0!important;height:' + px(50) + '!important;margin:0!important;padding:0 ' + px(16) + '!important;border:0!important;border-radius:' + px(14) + '!important;background:' + A + '!important;color:#fff!important;font:650 ' + px(16.5) + ' ' + FONT + '!important}',
+        M + ' input[type="button"][value="Cancel"],' + M + ' input[type="button"][value="No"]{background:#EEF2F8!important;color:#0C1830!important}',
+        M + ' input[type="button"]:focus{outline:0!important;box-shadow:0 0 0 ' + px(3) + ' rgba(21,87,214,.25)!important}', /* PeopleSoft puts the focus on OK */
+        /* the PSX explanation (psx-explain.js) at the same size */
+        M + ' #psx-explain{margin:0 0 ' + px(14) + '!important;padding:' + px(12) + ' ' + px(14) + '!important;border-radius:' + px(14) + '!important;font-size:' + px(14) + '!important}',
+        M + ' #psx-explain .h{font-size:' + px(12) + '!important;margin-bottom:' + px(4) + '!important}',
+        M + ' #psx-explain .h svg{width:' + px(15) + '!important;height:' + px(15) + '!important}',
+        M + ' #psx-explain p{margin:0 0 ' + px(10) + '!important;font-size:' + px(14.5) + '!important;line-height:1.45!important}',
+        M + ' #psx-explain .a{gap:' + px(8) + '!important}',
+        M + ' #psx-explain button,' + M + ' #psx-explain a.l{height:' + px(40) + '!important;padding:0 ' + px(14) + '!important;border-radius:' + px(10) + '!important;font-size:' + px(14) + '!important}',
+        '@keyframes psx-msg-up{from{transform:translateY(100%)}to{transform:none}}',
+        '@media (prefers-reduced-motion:reduce){' + M + '{animation:none}}'
+      ].join('');
+    }
+    if (CFG.phone && CFG.phoneZoom > 1 && window.MutationObserver) { /* the icon follows the title PeopleSoft gives the box */
+      var msgT = null;
+      new MutationObserver(function () {
+        if (msgT) return;
+        msgT = setTimeout(function () {
+          msgT = null;
+          [].forEach.call(document.querySelectorAll('#pt_modals .PSMODALTABLE'), function (m) {
+            if (!m.querySelector('#alertmsg')) return;
+            var t = ((m.querySelector('.PTPOPUP_TITLE') || {}).textContent || '').trim();
+            m.classList.toggle('psx-msg-err', /error|fehler|erreur|errore|fout/i.test(t));
+            m.classList.toggle('psx-msg-warn', /warn|avertissement|advertencia|aviso|waarschuwing/i.test(t));
+          });
+        }, 30);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
 
     /* ---------- delivered header on demand (Add to favorites, My Preferences, NavBar, notifications) ---------- */
     var back = null;

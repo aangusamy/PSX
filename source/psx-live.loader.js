@@ -25,6 +25,8 @@
     shellExclude: [],     // classic pages that keep the delivered look: parts of the address, e.g. ['PROCESSMONITOR', '/q/']
     fluidLayout: [],      // experimental: classic pages that get a responsive, Fluid-like layout when narrow or on a phone: parts of the
                           // address, e.g. ['DEPARTMENT_TBL']; true = every classic page that passes the check; [] = off (docs/deploy/FLUID_LAYOUT.md)
+    fluidStyle: 'cards',  // the look of fluidLayout pages on phones: 'cards' | 'list' (label and value on one row) | 'outlined' (Material boxes)
+    fluidDesktop: 'light', // fluidLayout pages on computers: 'light' (two-pane search, section cards, lighter style) | 'off' (normal layout with the PSX skin)
     fluidShell: true,     // with navEverywhere: Fluid pages (not the homepage) get the PSX top bar, a title strip and a restyled page;
                           // they only load PSX when PSX_LIVE_JS is added to every Fluid page (docs/deploy/FLUID.md). shellExclude applies too
     stampSessionMinutes: 15, // after the menu stamp is confirmed in a browser tab, later pages in that tab skip the check for this long
