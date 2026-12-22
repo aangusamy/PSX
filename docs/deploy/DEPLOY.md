@@ -1,5 +1,8 @@
 # PSX deploy: release 2026.11.20 (build `2026.11.20-0f46f5`)
 
+> **First installation?** Use [INSTALL.md](INSTALL.md). This page upgrades an instance that already has PSX, with the
+> object names used on that instance.
+
 Covers roadmap items 1–9 and 11–16:
 - performance pass;
 - `PSX_CONFIG_JS`, kill switch and version stamp;

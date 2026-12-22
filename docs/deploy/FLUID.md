@@ -25,13 +25,13 @@ Time needed: about 30 minutes in development, then migrate with a project.
 
 ### 1. Application class (App Designer)
 
-New Application Package `PSX_FRAMEWORK` (or add to it if you already made it for [EVENT_MAPPING.md](EVENT_MAPPING.md)),
-class `FluidLoader`:
+New Application Package `PSX_FRAMEWORK`, class `FluidLoader` (the same class and service as Option A in
+[INSTALL.md](INSTALL.md)):
 
 ```
 import PT_RCF:ServiceInterface;
 
-class FluidLoader extends PT_RCF:ServiceInterface
+class FluidLoader implements PT_RCF:ServiceInterface
    method execute();
 end-class;
 
@@ -70,10 +70,8 @@ Local PTCS_GLOBALEVENTMAPPING:GlobalEventMapping &gem = create PTCS_GLOBALEVENTM
 Local boolean &ok = &gem.CreateGlobalEventMappingConfig("PSX_GLOBAL", "PSX_FLUID_LOADER");
 ```
 
-Before running it, open `PTCS_GLOBALEVENTMAPPING:GlobalEventMapping` in App Designer and check the method's
-parameters: in the published example (Jim Marion, "Branding System Options for Fluid", December 2025) the first value is
-a name for the configuration and the second the Related Content Service ID. Look in the same class for the method that
-removes a configuration, for the rollback.
+The first value is a name of at most 12 characters, the second the Related Content Service ID. To remove it again, run
+`&gem.DeleteGlobalEventMappingConfig("PSX_GLOBAL")` the same way.
 
 ### 4. Check
 

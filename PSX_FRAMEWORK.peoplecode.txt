@@ -1,0 +1,57 @@
+/* ===========================================================================
+   PSX_FRAMEWORK: PeopleCode for Option A (Event Mapping) in docs/deploy/INSTALL.md.
+   Three separate pieces. Paste each one where its heading says, not the whole file.
+   Create the HTML objects PSX_CONFIG_JS and PSX_LIVE_JS first: the class does not save without them.
+   =========================================================================== */
+
+
+/* ---------------------------------------------------------------------------
+   1. Application Package PSX_FRAMEWORK, class FluidLoader
+   Adds the PSX settings and the PSX engine to the Fluid page being opened.
+   The settings come first: without them the engine does not see "enabled: false".
+   This can run on every Fluid page, so keep it this short.
+   Emergency stop: comment out the two AddJavaScript lines and save.
+   --------------------------------------------------------------------------- */
+import PT_RCF:ServiceInterface;
+
+class FluidLoader implements PT_RCF:ServiceInterface
+   method execute();
+end-class;
+
+method execute
+   /+ Extends/implements PT_RCF:ServiceInterface.execute +/
+   If IsFluidMode() Then
+      AddJavaScript(HTML.PSX_CONFIG_JS);
+      AddJavaScript(HTML.PSX_LIVE_JS);
+   End-If;
+end-method;
+
+
+/* ---------------------------------------------------------------------------
+   2. Only for A2 (all Fluid pages, PeopleTools 8.60 or later)
+   Application Engine program PSX_GEM_REG, one PeopleCode step. Run once per environment, after the
+   Related Content Service PSX_FLUID_LOADER exists. The first value is a name of at most 12 characters.
+   --------------------------------------------------------------------------- */
+import PTCS_GLOBALEVENTMAPPING:*;
+
+Local PTCS_GLOBALEVENTMAPPING:GlobalEventMapping &gem = create PTCS_GLOBALEVENTMAPPING:GlobalEventMapping();
+Local boolean &ok = &gem.CreateGlobalEventMappingConfig("PSX_GLOBAL", "PSX_FLUID_LOADER");
+If Not &ok Then
+   Error ("PSX: the Global Event Mapping configuration was not created.");
+End-If;
+
+
+/* Check (SQL, read only): one row
+      SELECT * FROM PSPTCSSRVCONF WHERE PORTAL_OBJNAME = 'PTCS_EVMAP_GBL_PSX_GLOBAL'   */
+
+
+/* ---------------------------------------------------------------------------
+   3. Only to remove A2: the same kind of one-step program, run once.
+   --------------------------------------------------------------------------- */
+import PTCS_GLOBALEVENTMAPPING:*;
+
+Local PTCS_GLOBALEVENTMAPPING:GlobalEventMapping &gem = create PTCS_GLOBALEVENTMAPPING:GlobalEventMapping();
+Local boolean &ok = &gem.DeleteGlobalEventMappingConfig("PSX_GLOBAL");
+If Not &ok Then
+   Error ("PSX: the Global Event Mapping configuration was not deleted.");
+End-If;

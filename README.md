@@ -1,8 +1,10 @@
 # PSX: a modern layer for PeopleSoft
 
 A client-side layer that gives PeopleSoft (Fluid homepage and classic pages) a new homepage, navigation, Ctrl+K search
-and a set of productivity features, without changing any delivered object except a small stub at the end of
-`PTNUI_MENU_JS`.
+and a set of productivity features. Install it with Event Mapping (no delivered object changed) or with a small stub at
+the end of `PTNUI_MENU_JS`.
+
+**New here? Start with [docs/deploy/INSTALL.md](docs/deploy/INSTALL.md)**, which covers both ways step by step.
 
 ## What goes to PeopleSoft (this folder)
 
@@ -10,10 +12,12 @@ and a set of productivity features, without changing any delivered object except
 |---|---|---|
 | `psx-live.js` | HTML object `PSX_LIVE_JS` | The engine. **Generated**, do not edit; each release replaces only this object |
 | `psx-config.js` | HTML object `PSX_CONFIG_JS` | Site settings (template). Listed before `PSX_LIVE_JS` in Branding System Options |
-| `psx-stub.js` | end of HTML object `PTNUI_MENU_JS` | Loads `PSX_LIVE_JS` on the Fluid homepage |
+| `PSX_FRAMEWORK.peoplecode.txt` | Application Package `PSX_FRAMEWORK` | Option A, Event Mapping: loads PSX on Fluid pages |
+| `psx-stub.js` | end of HTML object `PTNUI_MENU_JS` | Option B, small customization: loads PSX on the Fluid homepage |
 | `WEBLIB_PSX.peoplecode.txt` | weblib `WEBLIB_PSX`, field `ISCRIPT1`, FieldFormula | Menu iScripts; optional person card and usage iScripts |
 
-Step by step: [docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md).
+Step by step: [docs/deploy/INSTALL.md](docs/deploy/INSTALL.md). Upgrading an existing install:
+[docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md).
 
 ## Fluid pages
 
@@ -68,9 +72,6 @@ designs as the homepage. They sit next to the delivered pages, which stay unchan
 | `web/psx_exception.html` | Exception Page |
 | `web/psx_maintenance.html` | none: Signon Page during planned downtime |
 
-For reference, the delivered PeopleTools 8.60 pages: `web/signin.html` (the sign-in form, from `psftdocs/<site>/`) and
-`web/signon_original.html` (`PORTAL.war/<site>/signon.html`, which only redirects to `/psp/<site>/?cmd=login`).
-
 Step by step: [docs/deploy/SIGNON.md](docs/deploy/SIGNON.md).
 
 ## Other folders
@@ -80,7 +81,7 @@ Step by step: [docs/deploy/SIGNON.md](docs/deploy/SIGNON.md).
   `psx-fill.js`, `psx-smart.js`, `psx-explain.js`, `psx-timeline.js`, `psx-panel.js`, `psx-workspaces.js`,
   `psx-tours.js`, `psx-themebuilder.js`, `psx-usage.js`, `psx-tips.js`), and `psx-live.loader.js`, the loader they are
   placed into.
-- **`docs/deploy/`**: [DEPLOY.md](docs/deploy/DEPLOY.md) (deployment, checks, kill switch, rollback),
+- **`docs/deploy/`**: [INSTALL.md](docs/deploy/INSTALL.md) (new installation, both options), [DEPLOY.md](docs/deploy/DEPLOY.md) (deployment, checks, kill switch, rollback),
   [SIGNON.md](docs/deploy/SIGNON.md) (sign-in and status pages), [FLUID.md](docs/deploy/FLUID.md) (Fluid pages), [APP.md](docs/deploy/APP.md) (as an app),
   [IMPLEMENTATION_PLAN.md](docs/deploy/IMPLEMENTATION_PLAN.md), [EVENT_MAPPING.md](docs/deploy/EVENT_MAPPING.md).
 - **`docs/roadmap/`**: [ROADMAP.md](docs/roadmap/ROADMAP.md), features and status, one note per feature.

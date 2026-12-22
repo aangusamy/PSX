@@ -23,8 +23,8 @@ Two folders on the web server matter, and they are easy to mix up:
 
 | Folder | What is there | Served as |
 |---|---|---|
-| `PORTAL.war/<site>/` (public) | `signon.html`: a one-line redirect to `/psp/<site>/?cmd=login` (copy: `web/signon_original.html`); also `signin.js`, `signin.css`, images | Plain files: `/<site>/signon.html` |
-| `PORTAL.war/WEB-INF/psftdocs/<site>/` (not public) | `signin.html`, the real sign-in form (copy: `web/signin.html`), `expire.html`, `exception.html` | Through the portal servlet: `/psp/<site>/?cmd=login`, which fills in the `<%=...%>` placeholders |
+| `PORTAL.war/<site>/` (public) | `signon.html`: a one-line redirect to `/psp/<site>/?cmd=login`; also `signin.js`, `signin.css`, images | Plain files: `/<site>/signon.html` |
+| `PORTAL.war/WEB-INF/psftdocs/<site>/` (not public) | `signin.html`, the real sign-in form, `expire.html`, `exception.html` | Through the portal servlet: `/psp/<site>/?cmd=login`, which fills in the `<%=...%>` placeholders |
 
 The PSX pages go in **`psftdocs/<site>/`**, like `signin.html`. A sign-in page in `PORTAL.war/<site>/` is served as a
 plain file: the servlet never fills in the error message, the login token or the page asked for before sign-in, and
