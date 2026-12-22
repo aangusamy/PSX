@@ -25,10 +25,11 @@ the PSX stub.
 
 ## What you need
 
-From `psx-navigation/`:
+From the top folder of this repository:
 
 | File | Goes into |
 |---|---|
+| `WEBLIB_PSX.peoplecode.txt` | derived record `WEBLIB_PSX`, field `ISCRIPT1`, FieldFormula (step 0) |
 | `psx-config.js` | **new** HTML object `PSX_CONFIG_JS` |
 | `psx-live.js` | HTML object `PSX_LIVE_JS` (replace all content) |
 | `psx-stub.js` | end of HTML object `PTNUI_MENU_JS` (replace the old stub only) |
@@ -42,14 +43,40 @@ From `psx-navigation/`:
 
 ## Steps
 
+### 0. Create the derived record and add the iScripts
+The iScripts give PSX the signed-in user's menu. **Skip this step if `IScript_NavStamp` and `IScript_NavTree` are already
+installed**, for example in `WEBLIB_AI_ISCRI`; keep using that record and set `weblib` to it in step 1.
+
+1. **Create the record:** App Designer > File > New > **Record**.
+   1. Insert > Field: `ISCRIPT1` (a delivered field; do not change it).
+   2. **Record Type** tab: **Derived/Work**. It has no table, so there is nothing to build.
+   3. Save as `WEBLIB_PSX`. The name must start with `WEBLIB_`, or PeopleSoft does not offer it under Web Libraries.
+2. **Add the PeopleCode:** right-click the field `ISCRIPT1` > View PeopleCode, and choose the event **FieldFormula**.
+   Paste all of `WEBLIB_PSX.peoplecode.txt` and save. The person card and usage functions in it are optional and stay
+   unreachable until you give access to them (steps 5 and 5b).
+3. **Give access:** PeopleTools > Security > Permissions & Roles > Permission Lists. Open a permission list that every PSX
+   user has > **Web Libraries** tab.
+   1. Add a row: `WEBLIB_PSX`, then **Edit**.
+   2. Set `ISCRIPT1.FieldFormula.IScript_NavStamp` and `ISCRIPT1.FieldFormula.IScript_NavTree` to **Full Access**. Leave
+      the others at No Access.
+   3. OK, then Save.
+4. **Test**, signed in as a normal user (use your own site, portal and node names):
+   - `/psc/ps/EMPLOYEE/HRMS/s/WEBLIB_PSX.ISCRIPT1.FieldFormula.IScript_NavStamp` returns text that starts with `PSX2|`.
+   - `/psc/ps/EMPLOYEE/HRMS/s/WEBLIB_PSX.ISCRIPT1.FieldFormula.IScript_NavTree` returns JSON with your menu, ending with
+     `"errors":0,"lastError":""}`.
+5. Add the record to your App Designer project, so it moves to the next environment with the other objects. Permission
+   list access is set again there, or migrated the way your site normally does.
+
 ### 1. Create `PSX_CONFIG_JS`
 1. PeopleTools > Portal > Branding > Branding Objects > **JavaScript** tab > **Upload JavaScript Object**
    (or App Designer > New > HTML).
 2. Name: `PSX_CONFIG_JS`. Content: all of `psx-config.js`.
 3. Check these settings:
-   - `weblib`: **change it to `'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault'`** on this instance, where the iScripts are. The
-     template and the engine now default to `WEBLIB_PSX.ISCRIPT1.FieldFormula`; with that value here PSX falls back to
-     the slower delivered menu.
+   - `weblib`: the record, field and event that hold the iScripts.
+     - Created in step 0: `'WEBLIB_PSX.ISCRIPT1.FieldFormula'` (what the file ships with).
+     - Already in `WEBLIB_AI_ISCRI`: **change it to `'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault'`**.
+
+     With a wrong value PSX falls back to the slower delivered menu.
    - `enabled: true`.
    - `brand`, `theme`, `shellExclude`: as you like.
 4. Save.
@@ -79,7 +106,8 @@ Without this step everything else works; hover cards stay off on their own.
 1. **Check the security view:** confirm `PS_PERALL_SEC_QRY` exists with OPRID and EMPLID, for example
    `SELECT COUNT(*) FROM PS_PERALL_SEC_QRY WHERE OPRID = 'PS'`. If your site uses another person security view, change
    `&SEC_VIEW` in the function.
-2. **Add the PeopleCode:** in App Designer, open `WEBLIB_AI_ISCRI`, field `AI_ISCRIPT`, event **FieldDefault** (where
+2. **Add the PeopleCode** (already there if you did step 0; the names below are for `WEBLIB_AI_ISCRI`, use `WEBLIB_PSX`,
+   `ISCRIPT1` and FieldFormula instead if you created that): in App Designer, open `WEBLIB_AI_ISCRI`, field `AI_ISCRIPT`, event **FieldDefault** (where
    `IScript_NavStamp` is). Paste `PcVal` and `IScript_PersonCard` from the end of `WEBLIB_PSX.peoplecode.txt`, below the
    existing functions, and save.
 3. **Grant access:** on the permission list that has the other two iScripts, Web Libraries > `WEBLIB_AI_ISCRI` > Edit,
@@ -92,7 +120,7 @@ Without this step usage is counted in each browser only (`analytics: 'local'`); 
 1. App Designer: new fields `PSX_KIND` (Char 10), `PSX_NAME` (Char 254), `PSX_COUNT` (Number 9). New record `PSX_USAGE`
    (SQL Table), keys in this order: `OPRID`, `ASOFDATE`, `PSX_KIND`, `PSX_NAME`; then `PSX_COUNT`. Build > Create table.
 2. Paste `PsxYmd`, `IScript_PSXLog`, `PsxTop` and `IScript_PSXStats` from the end of `WEBLIB_PSX.peoplecode.txt` into the
-   same weblib event, save.
+   same weblib event, save (already there if you did step 0).
 3. Access: `IScript_PSXLog` on the permission list that has `IScript_NavStamp` (everyone); `IScript_PSXStats` only on
    the permission list of the people who may see usage.
 4. In `PSX_CONFIG_JS`: `analytics: 'server'` (and `analyticsAnonymous: true` if user IDs must not be stored).
