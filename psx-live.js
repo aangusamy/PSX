@@ -4,12 +4,12 @@
    The menu is read live for the signed-in user from the iScript WEBLIB_PSX (see WEBLIB_PSX.peoplecode.txt),
    cached in the browser, and re-read whenever the server stamp changes (new component, role change). */
 (function () {
-  var VERSION = '2026.12.02-9e8a67'; /* written by build.js: build date + short code of the sources */
+  var VERSION = '2026.12.22-78a83d'; /* written by build.js: build date + short code of the sources */
   /* Defaults. A site's own settings go in the HTML object PSX_CONFIG_JS (template: psx-config.js), which sets
      window.PSX_CONFIG and is loaded before this file; any setting given there replaces the one here. */
   var CONFIG = {
     enabled: true,        // false = PSX is switched off for everyone: every page stays exactly as delivered (the kill switch)
-    weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
+    weblib: 'WEBLIB_PSX.ISCRIPT1.FieldFormula', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
     mode: '',             // fix the navigation style: hover | menubar | tree | columns | crumbs  ('' = user's choice)
     theme: '',            // fix the design: royal | classic | aurora | ocean | sunrise | forest | midnight ('' = user's choice, Royal until they pick)
     showSwitchers: true,  // false fixes the design, navigation style and phone Navigator style for everyone and hides their switches
@@ -3990,7 +3990,7 @@
 
 /* psx-hovercard.js : person cards on classic pages. Loads after psx-shell.js (uses __PSX_API__.onDoc).
    Pointing at an employee ID (fields such as EMPLID, MANAGER_ID, SUPERVISOR_ID, in the page or in a lookup window) shows a
-   small card: name, job title, department, location, manager, email, phone. The data comes from IScript_PersonCard
+   small card: name, job title, department, location, manager, email. The data comes from IScript_PersonCard
    (WEBLIB_PSX.peoplecode.txt), which applies the user's row-level security. When that iScript is not installed, the first
    failed call switches the cards off for the browser session, silently. Nothing is written. */
 (function () {
@@ -4056,7 +4056,7 @@
       var st = STATUS[j.status] != null ? STATUS[j.status] : j.status;
       card.innerHTML = '<div class="top"><span class="av">' + esc(initials(j.name || id)) + '</span><div class="nm"><b>' + esc(j.name || id) + '</b><span>' + esc(j.title || '') + '</span></div>' + (st ? '<span class="st">' + esc(st) + '</span>' : '') + '</div>' +
         '<div class="rows">' + row('ID', j.id) + row('Department', [j.dept, j.deptid ? '(' + j.deptid + ')' : ''].join(' ').trim()) + row('Location', j.location) +
-        row('Manager', j.manager ? j.manager + (j.managerId ? ' (' + j.managerId + ')' : '') : '') + row('Email', j.email, j.email ? 'mailto:' + j.email : '') + row('Phone', j.phone, j.phone ? 'tel:' + j.phone.replace(/[^\d+]/g, '') : '') + '</div>' +
+        row('Manager', j.manager ? j.manager + (j.managerId ? ' (' + j.managerId + ')' : '') : '') + row('Email', j.email, j.email ? 'mailto:' + j.email : '') + '</div>' +
         '<div class="ft"><button data-copy="' + esc(j.id) + '">Copy ID</button>' + (j.email ? '<button data-copy="' + esc(j.email) + '">Copy email</button>' : '') + '</div>';
     }
     function place(el) {

@@ -29,8 +29,9 @@ Other classic pages and other instances have not been tested yet.
 |---|---|---|
 | `PSX_LIVE_JS` | HTML object | Built `psx-live.js`, the one engine for classic and Fluid |
 | `WEBLIB_PSX` (or any WEBLIB record) | Derived record + FieldFormula PeopleCode | The two iScripts from `WEBLIB_PSX.peoplecode.txt` |
-| `PSX_FRAMEWORK:Loader` | Application class | `AddJavaScript(HTML.PSX_LIVE_JS)` for Fluid, through Event Mapping |
-| `PSX_LOADER` | Related content service | Points to the application class |
+| `PSX_CONFIG_JS` | HTML object | The site's settings, `psx-config.js` |
+| `PSX_FRAMEWORK:FluidLoader` | Application class | Adds `PSX_CONFIG_JS` and `PSX_LIVE_JS` to Fluid pages, through Event Mapping |
+| `PSX_FLUID_LOADER` | Related content service | Points to the application class |
 | Permission list entry | Web Libraries | Access to `WEBLIB_PSX` iScripts |
 | Project `PSX_FRAMEWORK` | App Designer project | All of the above, for moving between environments |
 
@@ -42,15 +43,15 @@ Other classic pages and other instances have not been tested yet.
    3. Grant Web Library access on a permission list that all users have.
    4. Test: `/psc/<site>/<portal>/<node>/s/WEBLIB_PSX.ISCRIPT1.FieldFormula.IScript_NavStamp` should return text starting with `PSX2|`.
 2. **Engine**
-   1. In `psx-live.js`, set the `weblib:` line (line 8) to `'WEBLIB_PSX.ISCRIPT1.FieldFormula'`.
+   1. In `psx-config.js`, set `weblib:` to `'WEBLIB_PSX.ISCRIPT1.FieldFormula'` and create the HTML object `PSX_CONFIG_JS` from it.
    2. Create the HTML object `PSX_LIVE_JS` and paste the file in.
-3. **Classic pages:** in PeopleTools > Portal > Branding > Branding System Options > Additional JavaScript Objects, add `PSX_LIVE_JS` and save.
-4. **Fluid homepage:** use Event Mapping (see `EVENT_MAPPING.md`):
-   1. Create the `PSX_FRAMEWORK:Loader` application class.
-   2. Create the `PSX_LOADER` related content service.
+3. **Classic pages:** in PeopleTools > Portal > Branding > Branding System Options > Additional JavaScript Objects, add `PSX_CONFIG_JS`, then `PSX_LIVE_JS`, and save.
+4. **Fluid homepage:** use Event Mapping (see [INSTALL.md](INSTALL.md)):
+   1. Create the `PSX_FRAMEWORK:FluidLoader` application class.
+   2. Create the `PSX_FLUID_LOADER` related content service.
    3. Map it to the Fluid Homepage content reference, event **PostBuild**.
 
-   Quick test option instead: paste the engine into `PTNUI_MENU_JS`. That's a delivered object, so restore it afterwards.
+   Or, as a small customization: paste `psx-stub.js` at the end of `PTNUI_MENU_JS` (INSTALL.md, Option B).
 5. **Cache:** clear the web and app server caches, then sign out and back in.
 6. **Check:**
    1. Homepage and a classic page both show the new design.

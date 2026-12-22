@@ -39,6 +39,9 @@ design's accent; numbers in text colour; hover shows the exact value.
    for the people who may see usage.
 4. `analytics: 'server'` in `PSX_CONFIG_JS`.
 
+`IScript_PSXLog` limits what a user can write: 300 lines per call, the four kinds above, the last 36 days, and 500
+different rows per user per day (20,000 for all anonymous users together). Both numbers are at the top of the function.
+
 The PeopleCode is **not tested on a server** (I cannot install it). The browser side was tested against a simulated
 iScript in my session.
 

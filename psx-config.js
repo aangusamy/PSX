@@ -6,7 +6,7 @@
 window.PSX_CONFIG = {
   enabled: true,           /* false = switch PSX off for everyone (every page as delivered) */
 
-  weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', /* record.field.event holding IScript_NavStamp / IScript_NavTree */
+  weblib: 'WEBLIB_PSX.ISCRIPT1.FieldFormula', /* record.field.event holding IScript_NavStamp / IScript_NavTree */
 
   brand: 'PSX',            /* text at the top left */
   product: null,           /* badge next to the brand, e.g. 'HCM' (null = from the node name, '' = none) */

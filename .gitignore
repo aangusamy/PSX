@@ -3,6 +3,9 @@ PSX.mp4
 *.mp4
 psx-bundle.js
 psx-loader.js
+# copies of delivered PeopleSoft pages: Oracle's property, never commit
+web/signin.html
+web/signon_original.html
 node_modules/
 .DS_Store
 Thumbs.db
