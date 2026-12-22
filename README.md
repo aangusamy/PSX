@@ -100,3 +100,7 @@ This writes a new `psx-live.js` here with a new version stamp (`__PSX_LIVE__.bui
 
 `enabled: false` in `PSX_CONFIG_JS` (everyone), `?psx=off` in the address (one browser tab), or the account menu
 (one user).
+
+## License
+
+[MIT](LICENSE). PSX is a community project, not an Oracle product. PeopleSoft is a trademark of Oracle.
