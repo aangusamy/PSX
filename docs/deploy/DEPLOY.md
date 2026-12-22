@@ -47,7 +47,9 @@ From `psx-navigation/`:
    (or App Designer > New > HTML).
 2. Name: `PSX_CONFIG_JS`. Content: all of `psx-config.js`.
 3. Check these settings:
-   - `weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault'`: must stay as is on this instance.
+   - `weblib`: **change it to `'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault'`** on this instance, where the iScripts are. The
+     template and the engine now default to `WEBLIB_PSX.ISCRIPT1.FieldFormula`; with that value here PSX falls back to
+     the slower delivered menu.
    - `enabled: true`.
    - `brand`, `theme`, `shellExclude`: as you like.
 4. Save.

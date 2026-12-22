@@ -9,7 +9,7 @@
      window.PSX_CONFIG and is loaded before this file; any setting given there replaces the one here. */
   var CONFIG = {
     enabled: true,        // false = PSX is switched off for everyone: every page stays exactly as delivered (the kill switch)
-    weblib: 'WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
+    weblib: 'WEBLIB_PSX.ISCRIPT1.FieldFormula', // record.field.event that holds the two iScript functions (must match where the PeopleCode was saved)
     mode: '',             // fix the navigation style: hover | menubar | tree | columns | crumbs  ('' = user's choice)
     theme: '',            // fix the design: royal | classic | aurora | ocean | sunrise | forest | midnight ('' = user's choice, Royal until they pick)
     showSwitchers: true,  // false fixes the design, navigation style and phone Navigator style for everyone and hides their switches

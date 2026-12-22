@@ -1,8 +1,8 @@
 /* ===========================================================================
-   Record  : any WEBLIB_ record   (Derived/Work record; currently WEBLIB_AI_ISCRI)
-   Field   : any field on it      (currently AI_ISCRIPT)
-   Event   : FieldFormula or FieldDefault (currently FieldDefault)
-   The record.field.event must match the "weblib" setting at the top of psx-live.js.
+   Record  : any WEBLIB_ record   (Derived/Work record; default WEBLIB_PSX)
+   Field   : any field on it      (default ISCRIPT1)
+   Event   : FieldFormula or FieldDefault (default FieldFormula)
+   The record.field.event must match the "weblib" setting in PSX_CONFIG_JS.
    Purpose : Gives psx-live.js the navigation menu of the signed-in user.
 
    IScript_NavStamp  small text; changes when the portal registry or the
@@ -17,8 +17,8 @@
    No delivered object is modified.
 
    URLs (replace site / portal / node / record.field.event with yours):
-   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault.IScript_NavStamp
-   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_AI_ISCRI.AI_ISCRIPT.FieldDefault.IScript_NavTree
+   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_PSX.ISCRIPT1.FieldFormula.IScript_NavStamp
+   /psc/ps/EMPLOYEE/HRMS/s/WEBLIB_PSX.ISCRIPT1.FieldFormula.IScript_NavTree
    =========================================================================== */
 /* problems met while walking the registry; reported at the end of the JSON instead of stopping the menu */
 Local number &gErr;
@@ -182,7 +182,7 @@ End-Function;
    IScript_PersonCard   (PSX hover cards, roadmap item 6)
    URL: .../s/<record>.<field>.<event>.IScript_PersonCard?id=<EMPLID>
    Returns a small JSON summary of one person for the hover card:
-     {"ok":true,"id":"...","name":"...","title":"...","dept":"...","location":"...","manager":"...","email":"...","phone":"...","status":"A"}
+     {"ok":true,"id":"...","name":"...","title":"...","dept":"...","location":"...","manager":"...","email":"...","status":"A"}
    or {"ok":false} when the person does not exist or the user may not see them.
    Security: the signed-in user always sees themselves; anyone else only when the person is in the user's row-level
    security, checked against the HCM query security view PS_PERALL_SEC_QRY (OPRID, EMPLID). Verify that view on your
@@ -195,7 +195,7 @@ End-Function;
 
 Function IScript_PersonCard()
    Local string &id, &ok, &name, &dept, &setidDept, &jobcode, &setidJob, &loc, &setidLoc, &status, &sup;
-   Local string &deptD, &jobD, &locD, &supName, &email, &phone;
+   Local string &deptD, &jobD, &locD, &supName, &email;
    Local string &SEC_VIEW = "PS_PERALL_SEC_QRY";
 
    %Response.SetContentType("application/json; charset=UTF-8");
@@ -237,14 +237,13 @@ Function IScript_PersonCard()
       SQLExec("SELECT N.NAME_DISPLAY FROM PS_NAMES N WHERE N.EMPLID = :1 AND N.NAME_TYPE = 'PRI' AND N.EFFDT = (SELECT MAX(N2.EFFDT) FROM PS_NAMES N2 WHERE N2.EMPLID = N.EMPLID AND N2.NAME_TYPE = N.NAME_TYPE AND N2.EFFDT <= %CurrentDateIn)", &sup, &supName);
    End-If;
    SQLExec("SELECT E.EMAIL_ADDR FROM PS_EMAIL_ADDRESSES E WHERE E.EMPLID = :1 AND E.PREF_EMAIL_FLAG = 'Y'", &id, &email);
-   SQLExec("SELECT P.PHONE FROM PS_PERSONAL_PHONE P WHERE P.EMPLID = :1 AND P.PREF_PHONE_FLAG = 'Y'", &id, &phone);
 
    If None(&name) And
          None(&dept) Then
       %Response.Write("{""ok"":false}");
       Return;
    End-If;
-   %Response.Write("{""ok"":true,""id"":" | PcVal(&id) | ",""name"":" | PcVal(&name) | ",""title"":" | PcVal(&jobD) | ",""dept"":" | PcVal(&deptD) | ",""deptid"":" | PcVal(&dept) | ",""location"":" | PcVal(&locD) | ",""manager"":" | PcVal(&supName) | ",""managerId"":" | PcVal(&sup) | ",""email"":" | PcVal(&email) | ",""phone"":" | PcVal(&phone) | ",""status"":" | PcVal(&status) | "}");
+   %Response.Write("{""ok"":true,""id"":" | PcVal(&id) | ",""name"":" | PcVal(&name) | ",""title"":" | PcVal(&jobD) | ",""dept"":" | PcVal(&deptD) | ",""deptid"":" | PcVal(&dept) | ",""location"":" | PcVal(&locD) | ",""manager"":" | PcVal(&supName) | ",""managerId"":" | PcVal(&sup) | ",""email"":" | PcVal(&email) | ",""status"":" | PcVal(&status) | "}");
 End-Function;
 
 /* ===========================================================================
@@ -262,6 +261,9 @@ End-Function;
                      Adds the counts for the signed-in user. Called by the browser every minute or so and when a
                      page is left, with counts collected since the last call. Give every user access (the
                      permission list that has IScript_NavStamp).
+                     Limits, so that nobody can fill the table: 300 lines per call, only the four kinds above, only
+                     the last 36 days, and MAX_ROWS different rows per user per day (all anonymous users together:
+                     MAX_ROWS_ANON). Anything over a limit is left out; counting on existing rows goes on.
    IScript_PSXStats  ?days=30   totals per day, per kind, the most used pages and features, the searches that
                      found nothing, and the number of users. Give access only to the people who may see usage
                      (for example a PSX admin permission list).
@@ -274,26 +276,48 @@ Function IScript_PSXLog()
    Local string &data = %Request.GetParameter("data");
    Local string &who = %OperatorId;
    Local array of string &lines, &f;
-   Local integer &i, &n;
+   Local integer &i, &n, &max, &rows, &yy, &mm, &dd;
    Local string &d, &k, &nm;
    Local date &dt;
+   Local boolean &good;
+   Local integer &MAX_LINES = 300; /* what the browser sends at most in one call */
+   Local integer &MAX_ROWS = 500;
+   Local integer &MAX_ROWS_ANON = 20000;
    If %Request.GetParameter("anon") = "1" Then
       &who = "-";
+      &MAX_ROWS = &MAX_ROWS_ANON;
    End-If;
    &lines = Split(&data, Char(10));
-   For &i = 1 To &lines.Len
+   &max = &lines.Len;
+   If &max > &MAX_LINES Then
+      &max = &MAX_LINES;
+   End-If;
+   For &i = 1 To &max
       &f = Split(&lines [&i], Char(9));
       If &f.Len = 4 Then
          &d = &f [1];
          &k = Left(&f [2], 10);
          &nm = Left(&f [3], 254);
-         If IsNumber(&f [4]) And Len(&d) = 10 And All(&k) And All(&nm) Then
+         If IsNumber(&f [4]) And Len(&d) = 10 And (&k = "page" Or &k = "search" Or &k = "search0" Or &k = "feature") And All(&nm) Then
             &n = Value(&f [4]);
-            If &n > 0 And &n <= 1000 Then
-               &dt = Date3(Value(Substring(&d, 1, 4)), Value(Substring(&d, 6, 2)), Value(Substring(&d, 9, 2)));
+            &good = False;
+            try
+               &yy = Value(Substring(&d, 1, 4));
+               &mm = Value(Substring(&d, 6, 2));
+               &dd = Value(Substring(&d, 9, 2));
+               &dt = Date3(&yy, &mm, &dd);
+               /* one day ahead is allowed: the browser can be in a later time zone than the server */
+               &good = (&dt >= AddToDate(%Date, 0, 0, - 36) And &dt <= AddToDate(%Date, 0, 0, 1));
+            catch Exception &exDate
+               &good = False;
+            end-try;
+            If &good And &n > 0 And &n <= 1000 Then
                SQLExec("UPDATE PS_PSX_USAGE SET PSX_COUNT = PSX_COUNT + :1 WHERE OPRID = :2 AND ASOFDATE = %DateIn(:3) AND PSX_KIND = :4 AND PSX_NAME = :5", &n, &who, &dt, &k, &nm);
                If %SqlRows = 0 Then
-                  SQLExec("INSERT INTO PS_PSX_USAGE (OPRID, ASOFDATE, PSX_KIND, PSX_NAME, PSX_COUNT) VALUES (:1, %DateIn(:2), :3, :4, :5)", &who, &dt, &k, &nm, &n);
+                  SQLExec("SELECT COUNT(*) FROM PS_PSX_USAGE WHERE OPRID = :1 AND ASOFDATE = %DateIn(:2)", &who, &dt, &rows);
+                  If &rows < &MAX_ROWS Then
+                     SQLExec("INSERT INTO PS_PSX_USAGE (OPRID, ASOFDATE, PSX_KIND, PSX_NAME, PSX_COUNT) VALUES (:1, %DateIn(:2), :3, :4, :5)", &who, &dt, &k, &nm, &n);
+                  End-If;
                End-If;
             End-If;
          End-If;

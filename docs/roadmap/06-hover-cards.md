@@ -14,7 +14,7 @@ The card shows:
 - name, initials and job title;
 - employee status (when not Active);
 - department, location, manager;
-- email and phone, as clickable links;
+- email, as a clickable link (no phone: the preferred number is often a private one);
 - **Copy ID** / **Copy email** buttons.
 
 Details:
@@ -29,7 +29,7 @@ Details:
 - people in the user's row-level security, checked against `PS_PERALL_SEC_QRY` (OPRID, EMPLID).
 
 Everyone else gets `{"ok":false}`, and the card says "No details you can view". Only the current job row
-(`EMPL_RCD` 0) and preferred email and phone are read. Nothing is written.
+(`EMPL_RCD` 0) and preferred email are read. Nothing is written.
 
 **Check before installing:** confirm `PS_PERALL_SEC_QRY` exists on your HCM release with OPRID and EMPLID (it is the
 delivered query security record for person data in HCM 9.2). If your site uses a different security view, change
@@ -59,5 +59,5 @@ requests.
 | Departments 10000, hover over Manager ID `KU0005`, iScript answer simulated by the test | Card shown with all rows; one iScript call (`id=KU0005`) |
 | Same, without simulation (iScript not on the server) | No card; switched off for the session; no script errors |
 
-The simulated answer used sample values (title, email, phone), so the real content must be checked once the iScript is
+The simulated answer used sample values (title, email), so the real content must be checked once the iScript is
 installed.

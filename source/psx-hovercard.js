@@ -1,6 +1,6 @@
 /* psx-hovercard.js : person cards on classic pages. Loads after psx-shell.js (uses __PSX_API__.onDoc).
    Pointing at an employee ID (fields such as EMPLID, MANAGER_ID, SUPERVISOR_ID, in the page or in a lookup window) shows a
-   small card: name, job title, department, location, manager, email, phone. The data comes from IScript_PersonCard
+   small card: name, job title, department, location, manager, email. The data comes from IScript_PersonCard
    (WEBLIB_PSX.peoplecode.txt), which applies the user's row-level security. When that iScript is not installed, the first
    failed call switches the cards off for the browser session, silently. Nothing is written. */
 (function () {
@@ -66,7 +66,7 @@
       var st = STATUS[j.status] != null ? STATUS[j.status] : j.status;
       card.innerHTML = '<div class="top"><span class="av">' + esc(initials(j.name || id)) + '</span><div class="nm"><b>' + esc(j.name || id) + '</b><span>' + esc(j.title || '') + '</span></div>' + (st ? '<span class="st">' + esc(st) + '</span>' : '') + '</div>' +
         '<div class="rows">' + row('ID', j.id) + row('Department', [j.dept, j.deptid ? '(' + j.deptid + ')' : ''].join(' ').trim()) + row('Location', j.location) +
-        row('Manager', j.manager ? j.manager + (j.managerId ? ' (' + j.managerId + ')' : '') : '') + row('Email', j.email, j.email ? 'mailto:' + j.email : '') + row('Phone', j.phone, j.phone ? 'tel:' + j.phone.replace(/[^\d+]/g, '') : '') + '</div>' +
+        row('Manager', j.manager ? j.manager + (j.managerId ? ' (' + j.managerId + ')' : '') : '') + row('Email', j.email, j.email ? 'mailto:' + j.email : '') + '</div>' +
         '<div class="ft"><button data-copy="' + esc(j.id) + '">Copy ID</button>' + (j.email ? '<button data-copy="' + esc(j.email) + '">Copy email</button>' : '') + '</div>';
     }
     function place(el) {

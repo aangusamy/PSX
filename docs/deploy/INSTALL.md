@@ -49,7 +49,8 @@ Put every new object in one App Designer project, for example `PSX_FRAMEWORK`.
 
 ## 2. Settings: `PSX_CONFIG_JS`
 
-1. Open `psx-config.js` in an editor and set where the iScripts are. **The file ships with another value; change it:**
+1. Open `psx-config.js` in an editor. `weblib` says where the iScripts are. Change it only if you did not use the record,
+   field and event of step 1:
 
    ```js
    weblib: 'WEBLIB_PSX.ISCRIPT1.FieldFormula',
@@ -209,8 +210,7 @@ Clear the web server cache, close the browser and sign in again. Test **as a nor
 
 The person card (hover cards) and the shared usage counts need extra iScripts, access and, for usage, a table:
 [DEPLOY.md](DEPLOY.md), steps 5 and 5b, with `WEBLIB_PSX` / `ISCRIPT1` / FieldFormula in place of the names used there.
-`IScript_PersonCard` returns the person's preferred e-mail and preferred phone, which can be a private number. Review it
-with your security team before you give access.
+`IScript_PersonCard` returns the person's preferred e-mail, which can be a private address. Review it with your security team before you give access.
 
 ## Move to the next environment
 
